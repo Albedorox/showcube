@@ -5,6 +5,7 @@ import { viteSingleFile } from 'vite-plugin-singlefile';
 import { copyFile, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { resolve } from 'node:path';
+import { cspEinsetzen } from './csp.mjs';
 
 const root = resolve(import.meta.dirname, '..');
 const apps = ['player', 'konfigurator', 'panel', 'designer', 'bericht'];
@@ -46,6 +47,8 @@ const head = [
 ].join('\n');
 const panelFile = resolve(rel, 'panel.html');
 await writeFile(panelFile, (await readFile(panelFile, 'utf8')).replace('</title>', '</title>\n' + head));
+// Sicherheitsregel (Content-Security-Policy) mit den Prüfsummen der eingebetteten Skripte in jede App, siehe scripts/csp.mjs.
+for (const app of apps) { const f = resolve(rel, `${app}.html`); await writeFile(f, cspEinsetzen(await readFile(f, 'utf8'))); }
 const hash = createHash('sha256');
 for (const f of ['panel.html', 'player.html', 'panel.webmanifest', ...(await readdir(resolve(rel, 'pwa'))).map(f => 'pwa/' + f)]) hash.update(await readFile(resolve(rel, f)));
 const sw = (await readFile(resolve(root, 'pwa/sw.js'), 'utf8')).replace('__VERSION__', hash.digest('hex').slice(0, 12));

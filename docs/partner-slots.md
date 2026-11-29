@@ -39,14 +39,38 @@ Tabelle), die Zahlen pro Bildschirm, ein Vorschaubild der Anzeige und einen CSV-
 auf ShowCube: Partner sind selbst Geschäftsleute und damit Interessenten.
 
 Die Zahlen stecken **im Link selbst** (nach dem `#`, Base64-JSON, Format `Bericht` in `shared/werbung.ts`).
-Der Teil nach `#` geht an keinen Server. Deshalb braucht der Bericht kein Login und keinen Server, zeigt aber den Stand
-von dem Moment, in dem der Link erstellt wurde. Für neuere Zahlen schickt der Laden einen neuen Link. Mit Vorschaubild
-ist der Link etwa 10 bis 12 KB lang. Mail und WhatsApp kommen damit klar.
+Deshalb braucht der Bericht kein Login, zeigt aber den Stand von dem Moment, in dem der Link erstellt wurde.
+Für neuere Zahlen schickt der Laden einen neuen Link. Mit Vorschaubild und Siegel ist der Link etwa 15 bis 20 KB
+lang. Mail und WhatsApp kommen damit klar.
+
+### Siegel: Kommt der Bericht wirklich von ShowCube?
+
+Mit Konto baut der **Server** den Bericht (`bericht_signieren`, Migration `20261129200000_sicherheit_bericht_koppeln.sql`)
+und hängt ein Siegel an: `bericht.html#<daten>.<siegel>`. Dabei nimmt der Server
+
+- den Namen des Betriebs aus dem Konto (nicht, was im Panel steht),
+- die Zeit vom Server,
+- und, wenn jede Box des Berichts ihre Zählung meldet, die Einblendungen aus diesen Meldungen (`bildschirme.zustand.werbung`).
+  Was das Panel an Zahlen schickt, zählt dann nicht. Meldet eine Box nicht, bleiben es hochgerechnete Werte,
+  und im Bericht steht „Beispielwerte“.
+
+Beim Öffnen fragt der Bericht den Server (`bericht_pruefen`, ohne Anmeldung), ob das Siegel zu genau diesen Daten passt.
+Oben steht dann eines von vier Dingen:
+
+| Hinweis | Wann |
+| --- | --- |
+| **Von ShowCube bestätigt.** | Siegel passt. Nur dann steht unten „Gezählt von den ShowCube-Boxen“. |
+| **Nicht bestätigt.** | Jemand hat den Link nach dem Erstellen verändert, oder er stammt nicht von ShowCube. |
+| **Ohne ShowCube-Siegel.** | Link aus der Demo oder von vor dem 29.11.2026. |
+| **Echtheit gerade nicht prüfbar.** | Der Server ist nicht erreichbar. |
+
+Der Schlüssel für das Siegel liegt nur in der Datenbank (Schema `intern`, über die API nicht lesbar).
+Wie man ihn neu würfelt, steht in [sicherheit.md](sicherheit.md).
 
 Weil jeder so einen Link selbst bauen kann, prüft `berichtLesen()` jedes Feld: Texte bleiben reiner Text, Zahlen
 werden Zahlen, Tage müssen `JJJJ-MM-TT` sein und das Vorschaubild ein JPEG, PNG oder WebP als `data:`-URL. Alles
-andere fällt weg, so kann ein gefälschter Link keinen Code auf showcube.de ausführen. Die Zahlen selbst sind nicht
-unterschrieben, ein Link beweist also nicht, dass sie von ShowCube stammen (siehe Ausblick „Bericht live“).
+andere fällt weg, so kann ein gefälschter Link keinen Code auf showcube.de ausführen. Ob die Zahlen von ShowCube
+stammen, zeigt das Siegel (oben).
 
 In der Demo steht im Bericht deutlich „Beispielwerte“. „Von den Boxen gezählt“ steht nur mit Konto und nur, wenn
 jede Box ihre Zahlen selbst gemeldet hat.
@@ -60,7 +84,7 @@ jede Box ihre Zahlen selbst gemeldet hat.
 | Mischen in die Schleife | `mischen()` in `shared/werbung.ts`, gleich in Player und Panel-Vorschau. „Jede 5. Folie“ heißt: nach je 4 normalen Folien kommt der Partner. Mehrere Partner laufen versetzt. |
 | Folien „Anzeige“ und „Werbeplatz frei“ | `shared/bausteine.ts` (Arten `anzeige` und `werbeplatz`). Im normalen Reiter „Bausteine“ tauchen sie nicht auf. |
 | Zählen | Der Player zählt jede Partner-Folie pro Tag (letzte 62 Tage, `localStorage`) und meldet das mit dem Herzschlag (`werbung` im Zustand). Ohne Box-Zahlen rechnet das Panel aus Zeitplan und Takt hoch. |
-| Bericht | `bericht/` → `release/bericht.html` |
+| Bericht | `bericht/` → `release/bericht.html`. Siegel: `bericht_signieren` und `bericht_pruefen` in `supabase/migrations/20261129200000_sicherheit_bericht_koppeln.sql` |
 
 ## Was bewusst fehlt (später)
 

@@ -68,6 +68,11 @@ td.n, th.n { text-align: right; }
 details summary { cursor: pointer; color: var(--accent-text); font-weight: 600; font-size: 14px; margin-top: 12px; }
 .note { font-size: 13.5px; color: var(--muted); }
 .demo { background: var(--warn-soft); color: var(--warn); border-radius: 10px; padding: 10px 14px; font-size: 14px; font-weight: 500; }
+.siegel { display: flex; gap: 10px; align-items: flex-start; border: 1px solid var(--line); background: var(--surface); color: var(--muted); border-radius: 10px; padding: 10px 14px; font-size: 14px; }
+.siegel b { color: inherit; }
+.siegel.ok { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-text); }
+.siegel.warn { border-color: var(--warn); background: var(--warn-soft); color: var(--warn); }
+.siegel .zeichen { flex: none; width: 20px; height: 20px; margin-top: 1px; }
 .btn { display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 16px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font: 600 14px var(--font-body); cursor: pointer; text-decoration: none; }
 .btn:hover { background: var(--surface-2); }
 .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }

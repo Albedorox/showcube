@@ -11,6 +11,7 @@ const neu = () => createClient(URL, KEY, { auth: { persistSession: false, autoRe
 const ok = (r, what) => { if (r.error) throw new Error(what + ': ' + r.error.message); return r.data; };
 let n = 0; const check = (name, fn) => { n++; return fn().then(() => console.log('✓', name), e => { console.error('✗', name, '\n ', e.message); process.exitCode = 1; }); };
 const stamp = Date.now().toString(36);
+const fehlerVon = r => (r.error && r.error.message) || '';
 
 const a = neu(), b = neu(), box = neu(), box2 = neu();
 let betriebA, boxInfo, code;
@@ -45,7 +46,7 @@ await check('Box kann sich nicht selbst einen Betrieb geben oder fremde Tabellen
 await check('Falscher Code wird abgelehnt, richtiger koppelt', async () => {
   const wrong = String((+code + 1) % 1e6).padStart(6, '0');
   const r = await a.rpc('bildschirm_koppeln', { p_code: wrong, p_name: 'Theke', p_standort: 'Da Marco', p_ausrichtung: 'land', p_show_id: 'pizza' });
-  assert.ok(r.error); assert.match(r.error.message, /Code/);
+  assert.ok(r.error); assert.match(r.error.message, /Code/); assert.equal(r.status, 400);
   const s = ok(await a.rpc('bildschirm_koppeln', { p_code: code.slice(0, 3) + ' ' + code.slice(3), p_name: 'Theke', p_standort: 'Da Marco', p_ausrichtung: 'land', p_show_id: 'pizza' }), 'koppeln');
   assert.equal(s.name, 'Theke'); assert.equal(s.id, boxInfo.id); assert.equal(s.code, null);
   const r2 = await b.rpc('bildschirm_koppeln', { p_code: code, p_name: 'Klau', p_standort: '', p_ausrichtung: 'land', p_show_id: null });
@@ -226,14 +227,64 @@ await check('Koppel-Code gilt höchstens eine Stunde', async () => {
   const j = ok(await c.rpc('box_anmelden'), 'neu anmelden'); assert.match(j.code, /^\d{6}$/);
 });
 
-await check('Koppeln: Sperre über alle Konten gegen Durchprobieren', async () => {
-  const c = neu(); ok(await c.auth.signUp({ email: `c-${stamp}@example.com`, password: 'geheim-123' }), 'signup c');
-  psql(`insert into public.koppel_versuche (user_id) select gen_random_uuid() from generate_series(1, 100)`);
-  const r = await c.rpc('bildschirm_koppeln', { p_code: '000000', p_name: 'x', p_standort: '', p_ausrichtung: 'land', p_show_id: null });
-  assert.ok(r.error && /zu viele falsche Codes/i.test(r.error.message), 'gesperrt: ' + (r.error && r.error.message));
+await check('Koppeln: Falsche Codes zählen wirklich, nach 10 pro Stunde ist das Konto gesperrt', async () => {
   psql(`delete from public.koppel_versuche`);
-  const r2 = await c.rpc('bildschirm_koppeln', { p_code: '000000', p_name: 'x', p_standort: '', p_ausrichtung: 'land', p_show_id: null });
-  assert.match(r2.error.message, /kennen wir nicht/);
+  const c = neu(); ok(await c.auth.signUp({ email: `c0-${stamp}@example.com`, password: 'geheim-123' }), 'signup');
+  const falsch = () => c.rpc('bildschirm_koppeln', { p_code: '000000', p_name: 'x', p_standort: '', p_ausrichtung: 'land', p_show_id: null });
+  for (let k = 1; k <= 10; k++) assert.match(fehlerVon(await falsch()), /kennen wir nicht/, 'Versuch ' + k);
+  assert.equal(+psql(`select count(*) from public.koppel_versuche`), 10, 'jeder Fehlversuch ist gespeichert');
+  assert.match(fehlerVon(await falsch()), /in einer Stunde nochmal/, 'nach 10 Fehlversuchen gesperrt');
+  psql(`delete from public.koppel_versuche`);
+});
+
+await check('Koppeln: Viele Fehlversuche über alle Konten bremsen nur, wer selbst falsch rät', async () => {
+  const c = neu(); ok(await c.auth.signUp({ email: `c-${stamp}@example.com`, password: 'geheim-123' }), 'signup c');
+  const falsch = () => c.rpc('bildschirm_koppeln', { p_code: '000000', p_name: 'x', p_standort: '', p_ausrichtung: 'land', p_show_id: null });
+  // Jemand probiert mit vielen Konten durch: 100 Fehlversuche in 10 Minuten.
+  psql(`insert into public.koppel_versuche (user_id) select gen_random_uuid() from generate_series(1, 100)`);
+  // Ein Konto ohne eigenen Fehlversuch ist davon nicht gesperrt, es bekommt die normale Antwort.
+  assert.match(fehlerVon(await falsch()), /kennen wir nicht/, 'sauberes Konto nicht gesperrt');
+  // Wer gerade selbst falsch geraten hat, wartet zehn Minuten.
+  assert.match(fehlerVon(await falsch()), /sehr viele falsche Codes/i, 'gesperrt');
+  // Ein Kunde mit dem richtigen Code koppelt auch während der Sperre.
+  const d = neu(); ok(await d.auth.signUp({ email: `d-${stamp}@example.com`, password: 'geheim-123' }), 'signup d');
+  const bx = neu(); ok(await bx.auth.signInAnonymously(), 'anon'); const i = ok(await bx.rpc('box_anmelden'), 'box_anmelden');
+  assert.equal(ok(await d.rpc('bildschirm_koppeln', { p_code: i.code, p_name: 'Kasse', p_standort: '', p_ausrichtung: 'land', p_show_id: null }), 'koppeln trotz Sperre').id, i.id);
+  psql(`delete from public.koppel_versuche`);
+  assert.match(fehlerVon(await falsch()), /kennen wir nicht/, 'nach zehn Minuten wieder frei');
+});
+
+await check('Bericht-Link: Server siegelt und zählt selbst, Änderungen am Link fallen auf', async () => {
+  const bx = neu(); ok(await bx.auth.signInAnonymously(), 'anon'); const i = ok(await bx.rpc('box_anmelden'), 'box_anmelden');
+  const s = ok(await a.rpc('bildschirm_koppeln', { p_code: i.code, p_name: 'Fenster Bericht', p_standort: 'Eingang', p_ausrichtung: 'land', p_show_id: 'pizza' }), 'koppeln');
+  // Die Box meldet, wie oft sie welchen Partner gezeigt hat. Kaputte Einträge zählen nicht.
+  ok(await bx.rpc('box_stand', { p_zustand: { werbung: { '2026-11-17': { 'w-1': 40, 'w-2': 3 }, '2026-11-18': { 'w-1': 2, 'w-3': 'viel' }, kaputt: { 'w-1': 99 } } } }), 'herzschlag');
+  // Das Panel schickt seinen Stand. Name, Zeit und Zahlen nimmt der Server aber selbst.
+  const roh = { v: 1, partner: 'Blumen Berger', betrieb: 'Falscher Name', takt: 5, sek: 8, stand: '2000-01-01T00:00:00Z', echt: false,
+    tage: [['2026-11-17', 9999]], bildschirme: [['erfunden', '', 9999]] };
+  const link = ok(await a.rpc('bericht_signieren', { p_betrieb: betriebA, p_partner: 'w-1', p_bildschirme: [s.id], p_bericht: roh }), 'siegeln');
+  const [daten, siegel] = link.split('.');
+  const bericht = JSON.parse(Buffer.from(daten, 'base64url').toString('utf8'));
+  assert.equal(bericht.partner, 'Blumen Berger'); assert.equal(bericht.betrieb, 'Pizzeria Da Marco'); assert.equal(bericht.echt, true);
+  assert.deepEqual(bericht.tage, [['2026-11-17', 40], ['2026-11-18', 2]]);
+  assert.deepEqual(bericht.bildschirme, [['Fenster Bericht', 'Eingang', 42]]);
+  assert.ok(Math.abs(Date.now() - Date.parse(bericht.stand)) < 120_000, 'Zeit vom Server: ' + bericht.stand);
+  // Prüfen kann jeder, ohne Konto. Jede Änderung am Link bricht das Siegel.
+  const partner = neu();
+  assert.equal(ok(await partner.rpc('bericht_pruefen', { p_link: link }), 'prüfen'), true);
+  const geaendert = Buffer.from(JSON.stringify({ ...bericht, tage: [['2026-11-17', 4000]] })).toString('base64url');
+  assert.equal(ok(await partner.rpc('bericht_pruefen', { p_link: geaendert + '.' + siegel }), 'geändert'), false);
+  assert.equal(ok(await partner.rpc('bericht_pruefen', { p_link: daten }), 'ohne Siegel'), false);
+  assert.equal(ok(await partner.rpc('bericht_pruefen', { p_link: daten + '.' + siegel.slice(1) }), 'falsches Siegel'), false);
+  // Boxen ohne Zählung: Werte aus dem Panel bleiben, aber als hochgerechnet (echt = false).
+  const ohne = ok(await a.rpc('bericht_signieren', { p_betrieb: betriebA, p_partner: 'w-1', p_bildschirme: [], p_bericht: { ...roh, echt: true } }), 'ohne Boxen');
+  const b2 = JSON.parse(Buffer.from(ohne.split('.')[0], 'base64url').toString('utf8'));
+  assert.equal(b2.echt, false); assert.deepEqual(b2.tage, [['2026-11-17', 9999]]);
+  // Für fremde Betriebe siegelt niemand, ohne Konto schon gar nicht. Den Schlüssel liest niemand über die API.
+  assert.ok((await b.rpc('bericht_signieren', { p_betrieb: betriebA, p_partner: 'w-1', p_bildschirme: [s.id], p_bericht: roh })).error, 'fremder Betrieb');
+  assert.ok((await partner.rpc('bericht_signieren', { p_betrieb: betriebA, p_partner: 'w-1', p_bildschirme: [s.id], p_bericht: roh })).error, 'ohne Konto');
+  assert.ok((await a.schema('intern').from('schluessel').select('*')).error, 'Schema intern nicht erreichbar');
+  assert.equal(+psql(`select count(*) from public.bildschirme where id = '${s.id}' and betrieb_id = '${betriebA}'`), 1);
 });
 
 // Einmal-Code wie eine Authenticator-App (RFC 6238, 30 s, 6 Ziffern).

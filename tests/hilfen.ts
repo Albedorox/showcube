@@ -2,7 +2,8 @@
 // - nichts aus dem Internet lädt (Supabase, Wetter, Schriften): Tests hängen nie vom echten Backend ab,
 // - eine feste Uhrzeit hat (Mittwoch, 18.11.2026, 12:00 Uhr in Berlin), damit Tag/Abend und Zeitpläne immer gleich sind,
 // - mitschreibt, welche Texte auf die Leinwände (canvas) gemalt werden. Folien sind Bilder, so prüfen wir trotzdem ihren Text,
-// - am Ende scheitert, wenn ein JavaScript-Fehler aufgetreten ist.
+// - am Ende scheitert, wenn ein JavaScript-Fehler aufgetreten ist oder die Sicherheitsregel (Content-Security-Policy,
+//   scripts/csp.mjs) etwas blockiert hat. So fällt sofort auf, wenn eine Seite etwas braucht, das die Regel nicht erlaubt.
 import { test as base, expect, type Page, type BrowserContext } from '@playwright/test';
 
 declare const process: { platform: string };
@@ -15,7 +16,10 @@ export const test = base.extend<Fixtures>({
   fehler: async ({}, use) => { await use([]); },
   context: async ({ context, fehler }, use) => {
     await context.route(/^(?!http:\/\/127\.0\.0\.1)https?:\/\//, r => r.abort('internetdisconnected'));
+    await context.exposeBinding('__cspVerstoss', ({ page }, text: string) => { fehler.push(`${new URL(page.url()).pathname}: Sicherheitsregel blockiert ${text}`); });
     await context.addInitScript(() => {
+      document.addEventListener('securitypolicyviolation', (e: SecurityPolicyViolationEvent) =>
+        (window as any).__cspVerstoss(`${e.effectiveDirective} ${e.blockedURI || '(eingebettet)'}${e.sample ? ' „' + e.sample + '“' : ''}`));
       const texte: string[] = [];
       (window as any).__texte = texte;
       for (const K of [CanvasRenderingContext2D, (window as any).OffscreenCanvasRenderingContext2D].filter(Boolean)) {
@@ -32,7 +36,7 @@ export const test = base.extend<Fixtures>({
 });
 
 test.afterEach(async ({ fehler }) => {
-  expect(fehler, 'JavaScript-Fehler auf der Seite').toEqual([]);
+  expect(fehler, 'JavaScript-Fehler oder blockierte Inhalte auf der Seite').toEqual([]);
 });
 
 export { expect };
@@ -76,4 +80,39 @@ export async function slideshowOeffnen(page: Page, name: string | RegExp) {
   await expect(page.locator('.slist .sitem', { hasText: name })).toHaveAttribute('aria-current', 'true');
   // Der Wechsel der Adresse zeichnet das Formular einen Moment später neu. Erst danach tippen.
   await page.evaluate(() => new Promise(r => setTimeout(() => requestAnimationFrame(r), 50)));
+}
+
+// ---------- Supabase nachgestellt ----------
+// Für Tests mit Konto: Anmeldung, Zwei-Faktor und ein paar Abfragen beantwortet page.route statt des echten Servers.
+// Was der Server dabei wirklich prüft (aal2, Sperren, Siegel), testet scripts/backend-test.mjs gegen einen lokalen Supabase.
+export const SUPA = 'https://imrrbyeywegpmqxuinji.supabase.co';
+const b64u = (o: object) => btoa(JSON.stringify(o)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const ABLAUF = Math.floor(Date.now() / 1000) + 3600;
+/** Zugangsschlüssel (JWT) für die Testperson pia@example.com, Stufe aal1 (Passwort) oder aal2 (mit Code aus der App). */
+export const zugang = (aal: 'aal1' | 'aal2', methode = 'password') =>
+  b64u({ alg: 'HS256', typ: 'JWT' }) + '.' + b64u({ sub: 'u-1', role: 'authenticated', aal, amr: [{ method: methode, timestamp: ABLAUF - 3600 }], exp: ABLAUF, session_id: 's-1' }) + '.sig';
+/** Antwortet auf eine abgefangene Anfrage mit JSON. */
+export const alsJson = (route: any, body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
+/** Stellt Supabase für die Seite nach. Gibt die Liste der Anfragen zurück (Methode und Pfad). */
+export function nachgestellt(page: Page, { mfa = false } = {}) {
+  const faktor = { id: 'f-1', factor_type: 'totp', status: 'verified', friendly_name: 'ShowCube' };
+  const user = { id: 'u-1', aud: 'authenticated', role: 'authenticated', email: 'pia@example.com', factors: mfa ? [faktor] : [], app_metadata: {}, user_metadata: {}, created_at: '2026-11-01T00:00:00Z' };
+  const sitzung = (aal: 'aal1' | 'aal2') => ({ access_token: zugang(aal), token_type: 'bearer', expires_in: 3600, expires_at: ABLAUF, refresh_token: 'r-' + aal, user });
+  const log: string[] = [];
+  return page.route(SUPA + '/**', route => {
+    const u = new URL(route.request().url()), m = route.request().method(); log.push(m + ' ' + u.pathname);
+    if (u.pathname === '/auth/v1/signup') return alsJson(route, { ...user, factors: [], identities: [{}] });
+    if (u.pathname === '/auth/v1/token') return alsJson(route, sitzung('aal1'));
+    if (u.pathname === '/auth/v1/user') return alsJson(route, user);
+    if (u.pathname === '/auth/v1/factors/f-1/challenge') return alsJson(route, { id: 'c-1', type: 'totp', expires_at: ABLAUF });
+    if (u.pathname === '/auth/v1/factors/f-1/verify') {
+      const code = JSON.parse(route.request().postData() || '{}').code;
+      return code === '246810' ? alsJson(route, sitzung('aal2')) : alsJson(route, { code: 'mfa_verification_failed', msg: 'Invalid TOTP code entered' }, 422);
+    }
+    if (u.pathname === '/rest/v1/rpc/mein_betrieb') return alsJson(route, 'b-1');
+    if (u.pathname === '/rest/v1/rpc/ist_admin') return alsJson(route, false);
+    if (u.pathname === '/rest/v1/betriebe' && m === 'GET') return alsJson(route, { name: 'Café Pia', hinweis: null, einstellungen: {} });
+    if (u.pathname.startsWith('/auth/v1/logout')) return route.fulfill({ status: 204 });
+    return alsJson(route, [], m === 'GET' ? 200 : 201);
+  }).then(() => log);
 }

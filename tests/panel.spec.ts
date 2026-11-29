@@ -1,5 +1,5 @@
 // Cloud-Panel (release/panel.html): Demo ohne Konto. Das echte Backend wird in Tests nie angesprochen.
-import { test, expect, slideshowOeffnen, nurLinux, bereich, erwarteAufLeinwand, leinwandTexte, uhrAnhalten, uhrVor } from './hilfen';
+import { test, expect, slideshowOeffnen, nurLinux, bereich, erwarteAufLeinwand, leinwandTexte, uhrAnhalten, uhrVor, nachgestellt, zugang, SUPA } from './hilfen';
 import type { Page } from '@playwright/test';
 
 const demo = async (page: Page) => {
@@ -186,35 +186,8 @@ test.describe('Panel auf dem Handy', () => {
 });
 
 // ---------- Konto: Bestätigungsmail und Zwei-Faktor ----------
-// Supabase wird hier nachgestellt (page.route), das echte Backend bleibt aus dem Spiel.
+// Supabase wird hier nachgestellt (tests/hilfen.ts, nachgestellt), das echte Backend bleibt aus dem Spiel.
 // Was der Server dabei wirklich prüft (aal2, Sperren), testet scripts/backend-test.mjs gegen einen lokalen Supabase.
-const SUPA = 'https://imrrbyeywegpmqxuinji.supabase.co';
-const b64u = (o: object) => btoa(JSON.stringify(o)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-function nachgestellt(page: Page, { mfa = false } = {}) {
-  const exp = Math.floor(Date.now() / 1000) + 3600;
-  const faktor = { id: 'f-1', factor_type: 'totp', status: 'verified', friendly_name: 'ShowCube' };
-  const user = { id: 'u-1', aud: 'authenticated', role: 'authenticated', email: 'pia@example.com', factors: mfa ? [faktor] : [], app_metadata: {}, user_metadata: {}, created_at: '2026-11-01T00:00:00Z' };
-  const jwt = (aal: string) => b64u({ alg: 'HS256', typ: 'JWT' }) + '.' + b64u({ sub: 'u-1', role: 'authenticated', aal, amr: [{ method: 'password', timestamp: exp - 3600 }], exp, session_id: 's-1' }) + '.sig';
-  const sitzung = (aal: string) => ({ access_token: jwt(aal), token_type: 'bearer', expires_in: 3600, expires_at: exp, refresh_token: 'r-' + aal, user });
-  const log: string[] = [];
-  const json = (route: any, body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
-  return page.route(SUPA + '/**', route => {
-    const u = new URL(route.request().url()), m = route.request().method(); log.push(m + ' ' + u.pathname);
-    if (u.pathname === '/auth/v1/signup') return json(route, { ...user, factors: [], identities: [{}] });
-    if (u.pathname === '/auth/v1/token') return json(route, sitzung('aal1'));
-    if (u.pathname === '/auth/v1/user') return json(route, user);
-    if (u.pathname === '/auth/v1/factors/f-1/challenge') return json(route, { id: 'c-1', type: 'totp', expires_at: exp });
-    if (u.pathname === '/auth/v1/factors/f-1/verify') {
-      const code = JSON.parse(route.request().postData() || '{}').code;
-      return code === '246810' ? json(route, sitzung('aal2')) : json(route, { code: 'mfa_verification_failed', msg: 'Invalid TOTP code entered' }, 422);
-    }
-    if (u.pathname === '/rest/v1/rpc/mein_betrieb') return json(route, 'b-1');
-    if (u.pathname === '/rest/v1/rpc/ist_admin') return json(route, false);
-    if (u.pathname === '/rest/v1/betriebe' && m === 'GET') return json(route, { name: 'Café Pia', hinweis: null, einstellungen: {} });
-    if (u.pathname.startsWith('/auth/v1/logout')) return route.fulfill({ status: 204 });
-    return json(route, m === 'GET' ? [] : [], m === 'GET' ? 200 : 201);
-  }).then(() => log);
-}
 
 test.describe('Panel: Konto und Zwei-Faktor', () => {
   test('neues Konto: Hinweis auf die Bestätigungsmail statt sofort angemeldet', async ({ page }) => {
@@ -280,6 +253,79 @@ test.describe('Panel: Konto und Zwei-Faktor', () => {
     await page.getByLabel('2. Code aus der App').fill('246810');
     await page.getByRole('button', { name: 'Einschalten' }).click();
     await expect(page.locator('#toast')).toContainText('Zwei-Faktor-Schutz ist an.');
+  });
+
+  // ---------- Passwort vergessen ----------
+  const rueckLink = () => 'release/panel.html?passwort#' + new URLSearchParams({ access_token: zugang('aal1', 'recovery'), expires_in: '3600', refresh_token: 'r-neu', token_type: 'bearer', type: 'recovery' });
+
+  test('Passwort vergessen: Link anfordern, die Antwort verrät nicht, ob es das Konto gibt', async ({ page }) => {
+    await nachgestellt(page);
+    let anfrage: { email?: string; adresse: string } | null = null;
+    await page.route(SUPA + '/auth/v1/recover**', r => { anfrage = { ...r.request().postDataJSON(), adresse: r.request().url() }; return r.fulfill({ status: 200, contentType: 'application/json', body: '{}' }); });
+    await page.goto('release/panel.html');
+    await page.getByRole('button', { name: 'Anmelden' }).first().click();
+    await page.getByLabel('E-Mail').fill('pia@example.com');
+    await page.getByRole('button', { name: 'Passwort vergessen?' }).click();
+    await expect(page.getByRole('heading', { name: 'Passwort vergessen' })).toBeVisible();
+    await expect(page.getByLabel('E-Mail'), 'die E-Mail wird übernommen').toHaveValue('pia@example.com');
+    await page.getByRole('button', { name: 'Link schicken' }).click();
+    await expect(page.getByRole('heading', { name: 'Schau in dein Postfach' })).toBeVisible();
+    await expect(page.locator('#loginForm')).toContainText('Wenn es zu pia@example.com ein Konto gibt, ist jetzt eine Mail mit dem Link unterwegs.');
+    expect(anfrage!.email).toBe('pia@example.com');
+    // Der Link in der Mail führt zurück genau auf dieses Panel.
+    expect(new URL(anfrage!.adresse).searchParams.get('redirect_to')).toBe('http://127.0.0.1:4173/release/panel.html?passwort');
+    await page.getByRole('button', { name: 'Zur Anmeldung' }).click();
+    await expect(page.getByRole('heading', { name: 'Anmelden' })).toBeVisible();
+  });
+
+  test('Passwort vergessen: zu oft angefordert gibt einen verständlichen Hinweis', async ({ page }) => {
+    await nachgestellt(page);
+    await page.route(SUPA + '/auth/v1/recover**', r => r.fulfill({ status: 429, contentType: 'application/json',
+      body: JSON.stringify({ code: 429, error_code: 'over_email_send_rate_limit', msg: 'For security purposes, you can only request this after 52 seconds.' }) }));
+    await page.goto('release/panel.html');
+    await page.getByRole('button', { name: 'Anmelden' }).first().click();
+    await page.getByRole('button', { name: 'Passwort vergessen?' }).click();
+    await page.getByLabel('E-Mail').fill('pia@example.com');
+    await page.getByRole('button', { name: 'Link schicken' }).click();
+    await expect(page.locator('#loginForm').getByRole('alert')).toHaveText('Bitte warte eine Minute, dann kannst du einen neuen Link anfordern.');
+  });
+
+  test('Link aus der Mail: neues Passwort festlegen, danach angemeldet', async ({ page }) => {
+    await nachgestellt(page);
+    let neu = '';
+    await page.route(SUPA + '/auth/v1/user', r => { if (r.request().method() === 'PUT') neu = r.request().postDataJSON().password; return r.fallback(); });
+    await page.goto(rueckLink());
+    await expect(page.getByRole('heading', { name: 'Neues Passwort' })).toBeVisible();
+    await expect(page.locator('#loginForm')).toContainText('Für pia@example.com.');
+    // Die Anmeldung aus dem Link verschwindet sofort aus der Adresse.
+    await expect(page).not.toHaveURL(/access_token|passwort/);
+    await page.getByRole('textbox', { name: 'Neues Passwort' }).fill('espresso-2027');
+    await page.getByRole('button', { name: 'Passwort speichern' }).click();
+    await expect(page.locator('#toast')).toContainText('Neues Passwort gespeichert. Du bist angemeldet.');
+    expect(neu).toBe('espresso-2027');
+    await expect(page.getByRole('heading', { name: 'Bildschirme', level: 1 })).toBeVisible();
+  });
+
+  test('Link aus der Mail bei Zwei-Faktor: erst der Code aus der App, dann das neue Passwort', async ({ page }) => {
+    const log = await nachgestellt(page, { mfa: true });
+    await page.goto(rueckLink());
+    await expect(page.getByRole('heading', { name: 'Code aus der App' })).toBeVisible();
+    expect(log.some(l => l.startsWith('PUT /auth/v1/user')), 'ohne Code kein neues Passwort').toBe(false);
+    await page.getByRole('textbox', { name: 'Code' }).fill('246 810');
+    await page.getByRole('button', { name: 'Bestätigen' }).click();
+    await expect(page.getByRole('heading', { name: 'Neues Passwort' })).toBeVisible();
+    await page.getByRole('textbox', { name: 'Neues Passwort' }).fill('espresso-2027');
+    await page.getByRole('button', { name: 'Passwort speichern' }).click();
+    await expect(page.locator('#toast')).toContainText('Neues Passwort gespeichert.');
+  });
+
+  test('abgelaufener Link aus der Mail: Hinweis und gleich einen neuen anfordern', async ({ page }) => {
+    await nachgestellt(page);
+    await page.goto('release/panel.html?passwort#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired');
+    await expect(page.getByRole('heading', { name: 'Passwort vergessen' })).toBeVisible();
+    await expect(page.getByText('Der Link ist abgelaufen oder wurde schon benutzt. Fordere hier einen neuen an.')).toBeVisible();
+    await expect(page).not.toHaveURL(/error|passwort/);
+    await expect(page.getByText('Deine E-Mail ist bestätigt'), 'kein falscher Hinweis auf die Bestätigungsmail').toHaveCount(0);
   });
 });
 

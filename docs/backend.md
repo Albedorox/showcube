@@ -100,7 +100,13 @@ vergibt man weiter nur per SQL. Kein Secret Key im Browser nötig.
 Fällt das Internet aus, spielt die Box den letzten Stand weiter, auch nach einem Neustart.
 
 Der Code gilt eine Stunde. Danach zeigt der Fernseher von selbst einen neuen. Gegen Durchprobieren gibt es zwei
-Sperren: 10 falsche Codes pro Konto und Stunde, und 100 falsche Codes in 10 Minuten über alle Konten zusammen.
+Sperren: 10 falsche Codes pro Konto und Stunde, und bei mehr als 100 falschen Codes in 10 Minuten über alle Konten
+wartet jedes Konto, das in diesen 10 Minuten selbst falsch geraten hat. Wer den richtigen Code ohne Fehlversuch
+eingibt, koppelt immer. Bei einem falschen Code wirft die Funktion keinen Fehler, sie setzt nur den Status 400 und
+schickt die Meldung mit (`response.status`). Ein Fehler würde den gezählten Versuch wieder löschen (bis 29.11.2026 war
+genau das der Fall, die Sperren griffen nie). Für das Panel sieht die Antwort aus wie vorher, auch ältere Panels zeigen
+die Meldung richtig an.
+Mehr in [sicherheit.md](sicherheit.md).
 
 ## Sicherheit beim Anmelden
 
@@ -115,6 +121,11 @@ Sperren: 10 falsche Codes pro Konto und Stunde, und 100 falsche Codes in 10 Minu
   3. Workflow **Backend** einmal von Hand starten (Actions → Backend → Run workflow).
   Solange das Secret fehlt, bleibt die Bestätigung aus und der Workflow zeigt eine Warnung. Die Einstellungen
   stehen in `supabase/config.toml` im Block `[remotes.frankfurt]`, lokal bleibt alles ohne Mail.
+- **Passwort vergessen:** Im Anmeldefenster „Passwort vergessen?“, E-Mail eingeben, „Link schicken“. Supabase
+  schickt die Mail `supabase/templates/passwort.html` (über dasselbe Postfach wie die Bestätigung). Der Link gilt eine
+  Stunde und führt zurück ins Panel (`panel.html?passwort`), dort legt man das neue Passwort fest und ist angemeldet.
+  Hat das Konto Zwei-Faktor, fragt das Panel vorher nach dem Code aus der App. Ob es zu einer E-Mail ein Konto gibt,
+  verrät das Panel nicht.
 - **Passwörter:** mindestens 8 Zeichen, mit Buchstaben und Ziffern. Der Abgleich mit geleakten Passwörtern
   (HaveIBeenPwned) geht bei Supabase erst ab dem Pro-Plan, dann unter Authentication → Passwords einschalten.
 - **Zwei-Faktor (Authenticator-App):** Im Panel oben auf das Konto, dann „Zwei-Faktor-Schutz“ → „Einrichten“,
@@ -195,7 +206,7 @@ Braucht Docker.
 
 ```
 npm run backend:start     # lokaler Supabase-Server, zeigt URL und Publishable key
-npm run backend:test      # 16 Prüfungen: Koppeln, Veröffentlichen, Befehle, fremde Daten gesperrt, KI-Kontingent
+npm run backend:test      # 22 Prüfungen: Koppeln und Sperren, Veröffentlichen, Befehle, fremde Daten gesperrt, KI, Bericht-Siegel
 VITE_SUPABASE_URL=http://127.0.0.1:54321 VITE_SUPABASE_KEY=<publishable key> npm run dev
 ```
 
@@ -206,8 +217,6 @@ Dann `/panel/` und in einem zweiten Fenster `/player/?cloud` öffnen.
 - **Ausfall-Meldung und Push** (Schritt 2): `bildschirme.zuletzt` ist schon da. Fehlt ein Job, der
   regelmäßig nachsieht, und der Versand per E-Mail und Web-Push.
 - **Abrechnung** (Schritt 3): Stripe, erst wenn Piloten zahlen. Der Zahlungsanbieter setzt dann `abos.stufe`.
-- **Passwort vergessen**: Die Mail-Vorlage liegt schon bereit (`supabase/templates/passwort.html`), im Panel
-  fehlt noch der Knopf. Bis dahin setzt man ein vergessenes Passwort im Supabase-Dashboard zurück.
 - **Aufräumen**: gelöschte Medien bleiben im Speicher liegen. Für die Piloten egal.
 - **Sofort statt alle 10 Sekunden**: Supabase Realtime könnte Befehle in unter einer Sekunde zustellen.
   Für den Anfang reicht das regelmäßige Nachfragen, es ist robuster.

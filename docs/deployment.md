@@ -49,7 +49,7 @@ Welcher Stand gerade online ist, steht in https://showcube.de/version.txt und ht
   hinein und die Sitemap fällt weg. Impressum, Datenschutz und Kontaktformular (`kontakt.php`, braucht PHP) sind
   in beiden Umgebungen dabei, siehe [kontaktformular.md](kontaktformular.md). Quellcode, `tests/`, `docs/`, `supabase/` und die Gehäuse-Dateien
   in `hardware/` kommen **nicht** mit. Dazu kommen `.htaccess` (Zwischenspeicher, Dateitypen, www → ohne www, Sicherheits-Header: nicht in fremde Seiten einbettbar, nur HTTPS, kein Kamera- oder Ortszugriff),
-  `robots.txt` und `version.txt` mit dem Commit.
+  `robots.txt` und `version.txt` mit dem Commit. Jede Seite bekommt ihre Sicherheitsregel (Content-Security-Policy, `scripts/csp.mjs`).
 - `scripts/veroeffentlichen.sh` legt diesen Ordner als neuen Commit auf den Branch **`website-stage`** bzw.
   **`website-prod`**. Auf diesen Branches liegt nur die fertige Website. Nicht von Hand ändern.
 - Hostinger ist mit beiden Branches verbunden (Git-Deployment) und holt sie ab:
@@ -58,6 +58,9 @@ Welcher Stand gerade online ist, steht in https://showcube.de/version.txt und ht
   einen Push einmal nicht bemerkt. Das geht nur mit dem Secret `HOSTINGER_API_TOKEN`, sonst gibt es nur einen Hinweis.
 - Stage darf nicht im Ordner von showcube.de liegen: Hostinger spielt eine Website nur in einen leeren Ordner ein.
 - `scripts/online-pruefen.sh` wartet danach, bis die Seite den neuen Stand in `version.txt` zeigt.
+- `scripts/csp-pruefen.mjs` prüft dann, ob die Seiten online unverändert ankommen: Jedes eingebettete Skript muss zu
+  seiner Prüfsumme in der Sicherheitsregel passen. Wird der Schritt rot, verändert vermutlich das Hostinger-CDN die
+  Seiten unterwegs. Was dann zu tun ist, steht in [sicherheit.md](sicherheit.md#sicherheitsregel-content-security-policy).
 - Workflows: `.github/workflows/stage.yml` („Stage aktualisieren“) und `.github/workflows/live.yml` („Live schalten“).
   In GitHub erscheinen beide als Umgebungen **stage** und **prod** mit Verlauf (Repo-Startseite rechts „Deployments“).
 
