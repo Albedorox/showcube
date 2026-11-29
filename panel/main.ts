@@ -1145,19 +1145,52 @@ function partnerZahlen(p: Werbepartner) {
   const summe = [...tage.values()].reduce((a, b) => a + b, 0);
   return { tage, bs, echt, summe, heute: tage.get(heute) || 0 };
 }
-function berichtFuer(p: Werbepartner): string {
+function berichtDaten(p: Werbepartner) {
   const z = partnerZahlen(p), sh = S.shows.find(x => fuerShow(p, x.id)), c = sh ? sh.pub || sh.cfg : baseCfg(null);
   const cv = stillOf(folienCfg(() => p.folie)(), 320, 180, 'day', 0);
   const betrieb = (konto && konto.name) || (z.bs[0] && z.bs[0].sc.place) || (S.marke && S.marke.name) || c.name || 'deinem Laden';
   const b: Bericht = { v: 1, partner: p.name, betrieb, von: p.from, bis: p.to, takt: p.alle, sek: c.dur, stand: new Date().toISOString(), echt: z.echt,
     tage: [...z.tage.entries()].sort((a, b2) => a[0] < b2[0] ? -1 : 1), bildschirme: z.bs.map(x => [x.sc.name, x.sc.place, x.n]), bild: cv.toDataURL('image/jpeg', .62) };
-  return new URL(BERICHT_URL, location.href).href + '#' + berichtKodieren(b);
+  return { b, bildschirme: z.bs.map(x => x.sc.id) };
+}
+const berichtAdresse = (teil: string) => new URL(BERICHT_URL, location.href).href + '#' + teil;
+// Demo: Beispielwerte ohne Siegel. Der Bericht zeigt dann deutlich, dass ShowCube die Zahlen nicht bestätigt.
+const berichtOhneSiegel = (p: Werbepartner) => berichtAdresse(berichtKodieren(berichtDaten(p).b));
+// Mit Konto baut der Server den Bericht und siegelt ihn (supabase/migrations/20261129200000_sicherheit_bericht_koppeln.sql).
+// Zählen die Boxen, nimmt er die Zahlen aus ihren Meldungen. So kann niemand den Link nachträglich mit anderen Zahlen verschicken.
+async function berichtLink(p: Werbepartner): Promise<string> {
+  if (!konto) return berichtOhneSiegel(p);
+  const { b, bildschirme } = berichtDaten(p);
+  const r = await sb.rpc('bericht_signieren', { p_betrieb: konto.betrieb, p_partner: p.id, p_bildschirme: bildschirme, p_bericht: b });
+  if (r.error) throw r.error;
+  return berichtAdresse(r.data as string);
+}
+function berichtOeffnen(p: Werbepartner) {
+  if (!konto) { window.open(berichtOhneSiegel(p), '_blank', 'noopener'); return; }
+  // Das Fenster sofort öffnen: Nach dem Warten auf den Server würde der Browser es als Werbefenster blockieren.
+  const w = window.open('', '_blank');
+  if (w) { w.document.title = 'Bericht für ' + p.name; w.document.body.textContent = 'Bericht wird erstellt …'; }
+  berichtLink(p).then(url => { if (w) { w.opener = null; w.location.replace(url); } else window.open(url, '_blank', 'noopener'); },
+    e => { if (w) w.close(); toast('Bericht ging gerade nicht: ' + fehlerText(e)); });
+}
+// Safari kopiert nur direkt im Klick. Darum bekommt die Zwischenablage sofort ein Versprechen auf den Link.
+function inZwischenablage(text: Promise<string>): Promise<void> {
+  const C = (window as any).ClipboardItem;
+  if (!navigator.clipboard) return Promise.reject(new Error('Keine Zwischenablage'));
+  if (C && navigator.clipboard.write) {
+    try { return navigator.clipboard.write([new C({ 'text/plain': text.then(t => new Blob([t], { type: 'text/plain' })) })]); } catch (e) { /* ältere Browser: unten */ }
+  }
+  return text.then(t => navigator.clipboard.writeText(t));
 }
 function berichtKopieren(p: Werbepartner) {
-  const url = berichtFuer(p);
-  (navigator.clipboard ? navigator.clipboard.writeText(url) : Promise.reject()).then(
+  const link = berichtLink(p);
+  link.catch(() => {});
+  inZwischenablage(link).then(
     () => toast('Bericht-Link für ' + p.name + ' kopiert. Schick ihn per Mail oder WhatsApp, ein Konto braucht ' + p.name + ' nicht.'),
-    () => { window.open(url, '_blank', 'noopener'); toast('Kopieren ging nicht. Der Bericht ist im neuen Tab offen, dort die Adresse kopieren.'); });
+    async () => {
+      let url = ''; try { url = await link; } catch (e) { toast('Bericht-Link ging gerade nicht: ' + fehlerText(e)); return; }
+      window.open(url, '_blank', 'noopener'); toast('Kopieren ging nicht. Der Bericht ist im neuen Tab offen, dort die Adresse kopieren.');
+    });
 }
 
 function renderWerbung(v: HTMLElement) {
@@ -1186,7 +1219,7 @@ function renderWerbung(v: HTMLElement) {
         h('div', { class: 'foot' },
           h('button', { class: 'btn sm', onclick: () => openWerbepartner(p) }, 'Bearbeiten'),
           h('button', { class: 'btn sm', title: 'Link zum Bericht kopieren, ohne Anmeldung lesbar', onclick: () => berichtKopieren(p) }, icon('link'), 'Bericht-Link'),
-          h('a', { class: 'btn ghost sm', href: '#werbung', onclick: (e: Event) => { e.preventDefault(); window.open(berichtFuer(p), '_blank', 'noopener'); } }, 'Ansehen', icon('ext')),
+          h('a', { class: 'btn ghost sm', href: '#werbung', onclick: (e: Event) => { e.preventDefault(); berichtOeffnen(p); } }, 'Ansehen', icon('ext')),
           h('span', { style: 'flex:1' }),
           h('button', { class: 'ib', title: p.on ? 'Pausieren' : 'Wieder einschalten', 'aria-label': (p.on ? 'Pausieren: ' : 'Einschalten: ') + p.name, 'aria-pressed': String(!p.on), onclick: () => werbeAenderung(p.on ? p.name + ' pausiert.' : p.name + ' läuft wieder.', () => { p.on = !p.on; }) }, icon(p.on ? 'eye' : 'eyeoff')),
           h('button', { class: 'ib', title: 'Löschen', 'aria-label': 'Löschen: ' + p.name, onclick: () => werbeAenderung(p.name + ' entfernt.', () => { w.partner = w.partner.filter(x => x !== p); }) }, icon('trash'))))));
@@ -1554,6 +1587,7 @@ function openLogin(neu = false, hinweis = '') {
     h('div', null, h('label', { for: 'lPass' }, 'Passwort'), h('input', { type: 'password', id: 'lPass', autocomplete: neu ? 'new-password' : 'current-password', minlength: '8', required: true }), neu ? h('span', { class: 'small' }, 'Mindestens 8 Zeichen, mit Buchstaben und Ziffern.') : null),
     err,
     h('button', { class: 'btn primary lg', value: 'ok' }, neu ? 'Konto anlegen' : 'Anmelden'),
+    neu ? null : h('button', { class: 'btn ghost sm', type: 'button', onclick: () => openVergessen($('lMail').value.trim()) }, 'Passwort vergessen?'),
     h('button', { class: 'btn ghost sm', type: 'button', onclick: () => openLogin(!neu) }, neu ? 'Ich habe schon ein Konto' : 'Neu hier? Konto anlegen'),
     demo ? h('span', { class: 'small' }, 'Die Demo endet mit der Anmeldung. Dein Konto startet ohne die Beispiel-Inhalte.') : null);
   $('loginForm').onsubmit = async (e: SubmitEvent) => {
@@ -1577,11 +1611,63 @@ function openLogin(neu = false, hinweis = '') {
 const anmeldeFehler = (e: any) => { const m = (e && e.message) || ''; return /Invalid login/i.test(m) ? 'E-Mail oder Passwort stimmt nicht.' : /already registered/i.test(m) ? 'Zu dieser E-Mail gibt es schon ein Konto.'
   : /not confirmed/i.test(m) ? 'Bitte zuerst den Link in der Bestätigungsmail anklicken.' : e && e.code === 'weak_password' || /Password should/i.test(m) ? 'Das Passwort ist zu schwach: mindestens 8 Zeichen, mit Buchstaben und Ziffern.'
   : /banned/i.test(m) ? 'Dieses Konto ist gesperrt. Schreib uns an info@showcube.de, wenn das ein Versehen ist.'
+  : /only request this after/i.test(m) ? 'Bitte warte eine Minute, dann kannst du einen neuen Link anfordern.'
   : /rate limit|too many/i.test(m) ? 'Zu viele Versuche. Bitte in ein paar Minuten nochmal.' : fehlerText(e); };
-async function angemeldet(email: string, neu: boolean, err: HTMLElement) {
+async function angemeldet(email: string, neu: boolean, err: HTMLElement, text = '') {
   try { await cloudStart(email); } catch (x) { err.textContent = fehlerText(x); return; }
   $('dlgLogin').close(); cur = null; paintModus(); go('screens'); render();
-  toast(neu ? 'Konto angelegt. Die drei Schritte unter „Bildschirme“ zeigen, wie es weitergeht.' : 'Angemeldet.');
+  toast(text || (neu ? 'Konto angelegt. Die drei Schritte unter „Bildschirme“ zeigen, wie es weitergeht.' : 'Angemeldet.'));
+}
+
+// ---------- Passwort vergessen ----------
+// Supabase schickt eine Mail (supabase/templates/passwort.html). Ihr Link führt zurück auf panel.html?passwort und bringt
+// hinter # eine Anmeldung mit, die nur zum Festlegen des neuen Passworts dient (siehe passwortZurueck unten).
+const schliessenUndAbmelden = () => h('button', { class: 'btn icon ghost', type: 'button', 'aria-label': 'Schließen',
+  onclick: async (e: any) => { e.currentTarget.closest('dialog').close(); await sb.auth.signOut().catch(() => {}); } }, icon('x'));
+function openVergessen(email = '', hinweis = '') {
+  const err = h('span', { class: 'small', style: 'color:var(--bad)', role: 'alert' });
+  fill($('loginForm'),
+    h('div', { class: 'dlg-h' }, h('h2', { id: 'dlTitle' }, 'Passwort vergessen'), h('button', { class: 'btn icon ghost', type: 'button', onclick: (e: any) => e.currentTarget.closest('dialog').close(), 'aria-label': 'Schließen' }, icon('x'))),
+    hinweis ? h('p', { class: 'small', style: 'color:var(--bad)', role: 'status' }, hinweis) : null,
+    h('p', { class: 'small' }, 'Wir schicken dir einen Link, mit dem du ein neues Passwort festlegst. Der Link gilt eine Stunde.'),
+    h('div', null, h('label', { for: 'lMail' }, 'E-Mail'), h('input', { type: 'email', id: 'lMail', autocomplete: 'email', required: true, value: email })),
+    err,
+    h('button', { class: 'btn primary lg', value: 'ok' }, 'Link schicken'),
+    h('button', { class: 'btn ghost sm', type: 'button', onclick: () => openLogin() }, 'Zurück zur Anmeldung'));
+  $('loginForm').onsubmit = async (e: SubmitEvent) => {
+    if ((e.submitter as any)?.value !== 'ok') return;
+    e.preventDefault();
+    const mail = $('lMail').value.trim(), btn = e.submitter as HTMLButtonElement;
+    btn.disabled = true; err.textContent = '';
+    const r = await sb.auth.resetPasswordForEmail(mail, { redirectTo: location.origin + location.pathname + '?passwort' });
+    btn.disabled = false;
+    if (r.error) { err.textContent = anmeldeFehler(r.error); return; }
+    // Ob es das Konto gibt, verrät die Antwort nicht. So lässt sich nicht ausprobieren, wer Kunde ist.
+    fill($('loginForm'), h('div', { class: 'dlg-h' }, h('h2', { id: 'dlTitle' }, 'Schau in dein Postfach'), h('button', { class: 'btn icon ghost', type: 'button', onclick: (e: any) => e.currentTarget.closest('dialog').close(), 'aria-label': 'Schließen' }, icon('x'))),
+      h('p', null, 'Wenn es zu ', h('b', null, mail), ' ein Konto gibt, ist jetzt eine Mail mit dem Link unterwegs. Der Link gilt eine Stunde.'),
+      h('p', { class: 'small' }, 'Keine Mail da? Schau auch im Spam-Ordner nach.'),
+      h('button', { class: 'btn primary', type: 'button', onclick: () => openLogin() }, 'Zur Anmeldung'));
+  };
+  if (!$('dlgLogin').open) $('dlgLogin').showModal(); $('lMail').focus();
+}
+function openNeuesPasswort(email: string) {
+  const err = h('span', { class: 'small', style: 'color:var(--bad)', role: 'alert' });
+  fill($('loginForm'),
+    h('div', { class: 'dlg-h' }, h('h2', { id: 'dlTitle' }, 'Neues Passwort'), schliessenUndAbmelden()),
+    h('p', { class: 'small', style: 'overflow-wrap:anywhere' }, 'Für ', h('b', null, email), '. Danach bist du gleich angemeldet.'),
+    h('div', null, h('label', { for: 'lPass' }, 'Neues Passwort'), h('input', { type: 'password', id: 'lPass', autocomplete: 'new-password', minlength: '8', required: true }), h('span', { class: 'small' }, 'Mindestens 8 Zeichen, mit Buchstaben und Ziffern.')),
+    err,
+    h('button', { class: 'btn primary lg', value: 'ok' }, 'Passwort speichern'));
+  $('loginForm').onsubmit = async (e: SubmitEvent) => {
+    if ((e.submitter as any)?.value !== 'ok') return;
+    e.preventDefault();
+    const btn = e.submitter as HTMLButtonElement; btn.disabled = true; err.textContent = '';
+    const r = await sb.auth.updateUser({ password: $('lPass').value });
+    btn.disabled = false;
+    if (r.error) { err.textContent = /same_password|different from the old/i.test((r.error as any).code + ' ' + r.error.message) ? 'Das ist dein bisheriges Passwort. Nimm bitte ein neues.' : anmeldeFehler(r.error); return; }
+    await angemeldet(email, false, err, 'Neues Passwort gespeichert. Du bist angemeldet.');
+  };
+  if (!$('dlgLogin').open) $('dlgLogin').showModal(); $('lPass').focus();
 }
 
 // ---------- Zwei-Faktor-Anmeldung (Authenticator-App) ----------
@@ -1592,7 +1678,7 @@ async function codeNoetig() {
   return !!(r && r.data && r.data.nextLevel === 'aal2' && r.data.currentLevel !== 'aal2');
 }
 const codeFeld = (id: string) => h('input', { type: 'text', id, inputmode: 'numeric', autocomplete: 'one-time-code', pattern: '[0-9 ]{6,7}', maxlength: '7', required: true, placeholder: '123 456' });
-function openCode(email: string) {
+function openCode(email: string, weiter?: () => void) {
   const err = h('span', { class: 'small', style: 'color:var(--bad)', role: 'alert' });
   fill($('loginForm'),
     h('div', { class: 'dlg-h' }, h('h2', { id: 'dlTitle' }, 'Code aus der App'), h('button', { class: 'btn icon ghost', type: 'button', onclick: async (e: any) => { e.currentTarget.closest('dialog').close(); await sb.auth.signOut().catch(() => {}); } , 'aria-label': 'Schließen' }, icon('x'))),
@@ -1610,6 +1696,7 @@ function openCode(email: string) {
     const r = faktor ? await sb.auth.mfa.challengeAndVerify({ factorId: faktor.id, code: $('lCode').value.replace(/\D/g, '') }) : { error: f.error || new Error('Kein zweiter Faktor gefunden.') };
     btn.disabled = false;
     if (r.error) { err.textContent = /invalid|code/i.test(r.error.message) ? 'Der Code stimmt nicht. Nimm den aktuellen Code aus der App.' : fehlerText(r.error); $('lCode').select(); return; }
+    if (weiter) { weiter(); return; }
     await angemeldet(email, false, err);
   };
   if (!$('dlgLogin').open) $('dlgLogin').showModal(); $('lCode').focus();
@@ -1921,15 +2008,33 @@ function demoLink() {
 
 // Zurück aus der Bestätigungsmail: panel.html?bestaetigt (Supabase hängt Schlüssel oder einen Fehler hinter # an).
 // Die Anmeldung passiert danach ganz normal mit Passwort, darum fliegt alles hinter # sofort aus der Adresse.
-let bestaetigt = '';
+// Zurück aus der Mail „Neues Passwort“: panel.html?passwort#access_token=…&refresh_token=…&type=recovery.
+// Mit dieser Anmeldung legt man nur das neue Passwort fest. Auch sie verschwindet sofort aus der Adresse.
+let bestaetigt = '', passwortLink: { access_token: string; refresh_token: string } | null = null, passwortAbgelaufen = false;
 {
   const q = new URLSearchParams(location.search), hs = new URLSearchParams(location.hash.slice(1));
-  if (q.has('bestaetigt') || hs.has('access_token') || hs.has('error_description')) {
+  if (q.has('passwort') || hs.get('type') === 'recovery') {
+    const at = hs.get('access_token'), rt = hs.get('refresh_token');
+    if (at && rt) passwortLink = { access_token: at, refresh_token: rt }; else passwortAbgelaufen = true;
+    history.replaceState(null, '', location.pathname);
+  } else if (q.has('bestaetigt') || hs.has('access_token') || hs.has('error_description')) {
     bestaetigt = hs.has('error_description') ? 'Der Bestätigungslink ist abgelaufen oder wurde schon benutzt. Melde dich an oder lege das Konto neu an.' : 'Deine E-Mail ist bestätigt. Melde dich jetzt mit deinem Passwort an.';
     history.replaceState(null, '', location.pathname);
   }
 }
 function bestaetigtHinweis() { if (bestaetigt && sb && !konto) openLogin(false, bestaetigt); }
+// Hat das Konto Zwei-Faktor, kommt vor dem neuen Passwort der Code aus der App. Ein Link aus der Mail allein reicht dann nicht.
+async function passwortZurueck() {
+  if (!passwortLink && !passwortAbgelaufen) return false;
+  const abgelaufen = () => openVergessen('', 'Der Link ist abgelaufen oder wurde schon benutzt. Fordere hier einen neuen an.');
+  if (!passwortLink) { abgelaufen(); return true; }
+  const r = await sb.auth.setSession(passwortLink).catch((e: any) => ({ data: { session: null }, error: e }));
+  const sitzung = r.data && r.data.session;
+  if (r.error || !sitzung) { abgelaufen(); return true; }
+  const email = sitzung.user.email || '';
+  if (await codeNoetig()) openCode(email, () => openNeuesPasswort(email)); else openNeuesPasswort(email);
+  return true;
+}
 
-const start = async () => { await openDB(); await loadAll(); if (sb) await cloudBeimStart(); sweepBlobs(); paintModus(); route(); requestAnimationFrame(frame); demoLink(); markeUebergabe(); shortcut(); paintKonto(); bestaetigtHinweis(); };
+const start = async () => { await openDB(); await loadAll(); if (sb && !(await passwortZurueck())) await cloudBeimStart(); sweepBlobs(); paintModus(); route(); requestAnimationFrame(frame); demoLink(); markeUebergabe(); shortcut(); paintKonto(); bestaetigtHinweis(); };
 fontsReady().then(start, start);

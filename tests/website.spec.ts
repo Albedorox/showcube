@@ -2,7 +2,7 @@
 // Geprüft wird der fertig zusammengestellte Ordner, so wie ihn die Workflows „Stage aktualisieren“ und „Live schalten“ hochladen.
 import { test, expect, nurLinux } from './hilfen';
 // @ts-ignore: reines JavaScript-Modul ohne Typen
-import { zusammenstellen, prodSeite } from './website-hilfe.mjs';
+import { zusammenstellen, prodSeite, cspEinsetzen, cspAusSeite, skriptPruefsummen } from './website-hilfe.mjs';
 
 const STAND = '0123456789abcdef0123456789abcdef01234567';
 type Website = { dateien: string[]; lesen(n: string): Promise<string>; gibtEs(n: string): boolean; adresse: string; original(n: string): Promise<string> };
@@ -32,9 +32,30 @@ test.describe('Website für Hostinger', () => {
     expect(htaccess).toContain('X-Frame-Options "SAMEORIGIN"');
     expect(htaccess).toContain('Strict-Transport-Security "max-age=31536000"');
     expect(htaccess).toContain('X-Content-Type-Options "nosniff"');
+    // Die Startseite kommt unverändert an, nur mit ihrer Sicherheitsregel (Content-Security-Policy) im <head>.
     const index = await w.lesen('index.html');
-    expect(index).toBe(await w.original('index.html'));
+    expect(index).toBe(cspEinsetzen(await w.original('index.html')));
     expect(index).toContain('<link rel="canonical" href="https://showcube.de/">');
+  });
+
+  test('jede Seite bringt ihre Sicherheitsregel mit, die genau ihre eigenen Skripte erlaubt', async ({}, info) => {
+    for (const [umgebung, seite] of [['prod', 'startseite'], ['prod', 'bald'], ['stage', undefined]] as const) {
+      const w = await bauen(umgebung, info.outputPath(umgebung + '-' + (seite || 'stage')), seite);
+      const seiten = w.dateien.filter(d => d.endsWith('.html'));
+      expect(seiten.length).toBeGreaterThan(5);
+      for (const d of seiten) {
+        const html = await w.lesen(d), regel = cspAusSeite(html) as string | null;
+        expect(regel, d + ' hat eine Sicherheitsregel').toBeTruthy();
+        const skripte = regel!.split(';').map(t => t.trim()).find(t => t.startsWith('script-src '))!;
+        expect(skripte, d).not.toContain('unsafe-inline');
+        expect(skripte, d).not.toContain('unsafe-eval');
+        for (const summe of skriptPruefsummen(html) as string[]) expect(skripte, d + ': ' + summe).toContain(summe);
+        expect(regel, d).toContain(`object-src 'none'`);
+        // Die Regel steht vor jedem Skript, sonst gilt sie für das Skript nicht.
+        const vorSkript = html.indexOf('<script');
+        if (vorSkript >= 0) expect(html.indexOf('Content-Security-Policy'), d).toBeLessThan(vorSkript);
+      }
+    }
   });
 
   test('Stage ist für Suchmaschinen gesperrt und zeigt das Stage-Schild', async ({ page }, info) => {
@@ -75,7 +96,7 @@ test.describe('Vorschaltseite Bald da', () => {
 
   test('showcube.de zeigt Logo, Teaser und Kontakt, die Apps bleiben erreichbar', async ({ page, request }, info) => {
     const w = await bauen('prod', info.outputPath('bald'), 'bald');
-    expect(await w.lesen('index.html')).toBe(await w.original('bald/index.html'));
+    expect(await w.lesen('index.html')).toBe(cspEinsetzen(await w.original('bald/index.html')));
     expect(w.dateien, 'keine Sitemap, solange nur die Vorschaltseite läuft').not.toContain('sitemap.xml');
     expect(await w.lesen('robots.txt')).not.toContain('Sitemap');
     expect(w.dateien).toContain('release/box-einrichten.sh');

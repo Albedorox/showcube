@@ -3,15 +3,17 @@
 // - Mit dabei: index.html, sitemap.xml, assets/, release/ (fertige Apps aus `npm run build`), pwa/icon.svg (Favicon),
 //   Impressum, Datenschutz und das Kontaktformular (kontakt.html, kontakt.php schickt die Mail).
 // - Nicht dabei: Quellcode, tests/, hardware/ (Gehäuse-CAD), docs/, supabase/, node_modules/.
-// - Dazu .htaccess (www-Umleitung, Zwischenspeicher, Dateitypen), robots.txt und version.txt mit dem Git-Stand.
+// - Dazu .htaccess (www-Umleitung, Zwischenspeicher, Dateitypen, Sicherheits-Header), robots.txt und version.txt mit dem Git-Stand.
+// - Jede Seite bekommt ihre Sicherheitsregel (Content-Security-Policy mit Prüfsummen der Skripte, scripts/csp.mjs).
 // - Stage wird für Suchmaschinen gesperrt und zeigt unten links ein kleines „Stage“-Schild.
 // - showcube.de zeigt laut website.json entweder die Vorschaltseite „Bald da“ (bald/index.html) oder die Startseite.
 //   Stage zeigt immer die Startseite und die Vorschaltseite zur Vorschau unter /bald/.
 // Veröffentlicht wird der Ordner von .github/workflows/stage.yml und live.yml über die Branches website-stage
 // und website-prod, die Hostinger abholt. Anleitung: docs/deployment.md
-import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { execSync } from 'node:child_process';
-import { resolve } from 'node:path';
+import { join, resolve } from 'node:path';
+import { cspAusSeite, cspEinsetzen } from './csp.mjs';
 
 export const ADRESSEN = { stage: 'https://stage.showcube.de/', prod: 'https://showcube.de/' };
 export const DATEIEN = ['index.html', 'sitemap.xml', 'assets', 'release', 'pwa/icon.svg',
@@ -61,6 +63,13 @@ export async function website(umgebung, ziel, { seite } = {}) {
     await writeFile(datei, html);
   }
 
+  // Sicherheitsregel (Content-Security-Policy) in jede Seite ohne eigene. Die Apps unter release/ bringen sie vom Build mit.
+  for (const e of await readdir(ziel, { withFileTypes: true, recursive: true })) {
+    if (!e.isFile() || !e.name.endsWith('.html')) continue;
+    const datei = join(e.parentPath, e.name), html = await readFile(datei, 'utf8');
+    if (!cspAusSeite(html)) await writeFile(datei, cspEinsetzen(html));
+  }
+
   await writeFile(resolve(ziel, 'robots.txt'), stage
     ? 'User-agent: *\nDisallow: /\n'
     : bald ? 'User-agent: *\nAllow: /\n' : `User-agent: *\nAllow: /\n\nSitemap: ${ADRESSEN.prod}sitemap.xml\n`);
@@ -94,7 +103,7 @@ export async function website(umgebung, ziel, { seite } = {}) {
     '  Header always set X-Content-Type-Options "nosniff"',
     '  Header always set Referrer-Policy "strict-origin-when-cross-origin"',
     '  # Nicht in fremde Seiten einbetten (Klick-Fallen), kein Flash/Plugins, <base> und Formulare nur zur eigenen Seite.',
-    '  # Ein volles Content-Security-Policy mit Skript-Liste kommt später: die Apps sind Einzeldateien mit Inline-Skript.',
+    '  # Welche Skripte laufen dürfen, steht mit Prüfsummen als <meta> in jeder Seite (scripts/csp.mjs).',
     '  Header always set Content-Security-Policy "frame-ancestors \'self\'; object-src \'none\'; base-uri \'self\'; form-action \'self\'"',
     '  Header always set X-Frame-Options "SAMEORIGIN"',
     '  Header always set Strict-Transport-Security "max-age=31536000"',

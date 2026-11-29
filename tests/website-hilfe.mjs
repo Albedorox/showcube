@@ -4,6 +4,7 @@ import { existsSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { website, prodSeite } from '../scripts/website.mjs';
 export { prodSeite };
+export { cspEinsetzen, cspAusSeite, skriptPruefsummen } from '../scripts/csp.mjs';
 
 const root = resolve(import.meta.dirname, '..');
 

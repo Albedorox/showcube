@@ -69,3 +69,5 @@ jobs:
         run: scripts/hostinger-abholen.sh showcube.de website-prod
       - name: Zeigt showcube.de den neuen Stand?
         run: scripts/online-pruefen.sh https://showcube.de/ "$VOLL"
+      - name: Kommen die Seiten unverändert an (Sicherheitsregel passt zu den Skripten)?
+        run: node scripts/csp-pruefen.mjs https://showcube.de/

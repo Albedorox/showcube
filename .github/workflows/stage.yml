@@ -48,3 +48,5 @@ jobs:
         run: scripts/hostinger-abholen.sh stage.showcube.de website-stage
       - name: Zeigt stage.showcube.de den neuen Stand?
         run: scripts/online-pruefen.sh https://stage.showcube.de/ "$STAND"
+      - name: Kommen die Seiten unverändert an (Sicherheitsregel passt zu den Skripten)?
+        run: node scripts/csp-pruefen.mjs https://stage.showcube.de/
