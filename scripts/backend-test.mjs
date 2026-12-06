@@ -287,6 +287,27 @@ await check('Bericht-Link: Server siegelt und zählt selbst, Änderungen am Link
   assert.equal(+psql(`select count(*) from public.bildschirme where id = '${s.id}' and betrieb_id = '${betriebA}'`), 1);
 });
 
+await check('Wachhalten: Zufallswert ohne Anmeldung schreiben und wieder lesen, sonst darf niemand schreiben', async () => {
+  // So macht es der Workflow „Supabase wachhalten“ (scripts/supabase-wachhalten.mjs), nur mit dem öffentlichen Schlüssel.
+  const { randomBytes } = await import('node:crypto');
+  const anon = neu(), wert = randomBytes(16).toString('hex');
+  assert.equal(ok(await anon.rpc('wachhalten', { p_wert: wert }), 'schreiben'), wert);
+  const zeilen = ok(await anon.from('keepalive').select('id, wert, zuletzt'), 'lesen');
+  assert.deepEqual(zeilen.map(z => [z.id, z.wert]), [[1, wert]]);
+  assert.ok(Math.abs(Date.now() - Date.parse(zeilen[0].zuletzt)) < 120_000, 'Zeit vom Server: ' + zeilen[0].zuletzt);
+  // Nur 32 Zeichen 0-9 und a-f, nichts anderes.
+  for (const falsch of ['x'.repeat(32), wert.toUpperCase(), wert + '0', "'; drop table public.keepalive; --", '']) {
+    assert.ok((await anon.rpc('wachhalten', { p_wert: falsch })).error, 'abgelehnt: ' + falsch);
+  }
+  // Direkt in die Tabelle schreiben geht nicht, auch nicht für angemeldete Konten.
+  for (const c of [anon, a]) {
+    const u = await c.from('keepalive').update({ wert: 'f'.repeat(32) }).eq('id', 1).select();
+    assert.ok(u.error || (u.data || []).length === 0, 'direktes Ändern gesperrt');
+    assert.ok((await c.from('keepalive').insert({ id: 2, hinweis: 'x' })).error, 'keine neuen Zeilen');
+  }
+  assert.equal(ok(await anon.from('keepalive').select('wert'), 'nochmal lesen')[0].wert, wert);
+});
+
 // Einmal-Code wie eine Authenticator-App (RFC 6238, 30 s, 6 Ziffern).
 const { createHmac } = await import('node:crypto');
 function totp(secret, t = Date.now()) {
