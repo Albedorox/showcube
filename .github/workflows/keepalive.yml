@@ -1,28 +1,42 @@
-# Hält das Supabase-Projekt im Free-Plan wach.
-# Supabase legt ein Free-Projekt nach etwa einer Woche ohne Zugriffe schlafen. Dieser Job liest alle
-# zwei Tage die Tabelle public.keepalive über die REST-API (mit dem öffentlichen Schlüssel aus
-# shared/backend.json). Schlägt er fehl, schickt GitHub eine Mail: dann im Supabase-Dashboard
-# nachsehen, ob das Projekt pausiert ist.
+# Hält das Supabase-Projekt im Free-Plan wach: zweimal am Tag scripts/supabase-wachhalten.mjs.
+# Supabase pausiert ein Free-Projekt, das über 7 Tage zu wenig Zugriffe hat („ein paar Anfragen pro Tag“ reichen).
+# Bis zum 6.12.2026 lief dieser Workflow nur alle zwei Tage mit einer Leseanfrage. Das war zu wenig: Das Projekt
+# wurde pausiert, obwohl jeder Lauf grün war.
+# Das Skript schreibt jedes Mal dreimal einen Zufallswert in die Datenbank und liest ihn wieder aus. Ist das Projekt
+# pausiert, startet es das Projekt neu (mit dem Secret SUPABASE_ACCESS_TOKEN). Probleme meldet es als Issue im Repo.
+# Die Uhrzeit liegt absichtlich nicht auf der vollen Stunde: Dann verschiebt GitHub geplante Läufe am ehesten.
+# Wer das Projekt absichtlich pausieren will, schaltet vorher diesen Workflow ab (Actions → Supabase wachhalten →
+# Disable workflow), sonst startet er es wieder. Anleitung: docs/backend.md
 name: Supabase wachhalten
 
 on:
   schedule:
-    - cron: '17 6 */2 * *'
+    - cron: '17 5,17 * * *'
   workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: supabase-wachhalten
 
 jobs:
   ping:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
-        with: { sparse-checkout: shared/backend.json, sparse-checkout-cone-mode: false }
-      - name: Datenbank anfragen
-        run: |
-          url=$(jq -r .url shared/backend.json)
-          key=$(jq -r .key shared/backend.json)
-          for versuch in 1 2 3; do
-            antwort=$(curl -sS --fail-with-body -H "apikey: $key" "$url/rest/v1/keepalive?select=id") && break
-            echo "Versuch $versuch fehlgeschlagen: $antwort"; antwort=''; sleep 20
-          done
-          echo "Antwort: $antwort"
-          test "$antwort" = '[{"id":1}]'
+        with:
+          sparse-checkout: |
+            shared/backend.json
+            scripts/supabase-wachhalten.mjs
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v5
+        with: { node-version: 22 }
+      - name: Datenbank beschreiben und lesen, pausiertes Projekt neu starten, Probleme als Issue melden
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_PROJECT_ID: ${{ vars.SUPABASE_PROJECT_ID }}
+        run: node scripts/supabase-wachhalten.mjs

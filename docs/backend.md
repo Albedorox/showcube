@@ -18,12 +18,42 @@ reden direkt mit Supabase. Wenn ShowCube irgendwann umziehen soll: Supabase ist 
 normales Postgres, man kann es auch selbst betreiben.
 
 Grenzen des Free-Plans, die für die Piloten reichen: 500 MB Datenbank, 1 GB Dateien, 5 GB
-Datenverkehr im Monat, Dateien bis 50 MB. Ein Free-Projekt schläft nach einer Woche ohne Zugriffe
-ein. Eine laufende Box meldet sich alle 10 Sekunden und sollte das verhindern. Solange noch keine Box
-dauerhaft läuft, liest der Workflow `Supabase wachhalten` (`.github/workflows/keepalive.yml`) alle zwei
-Tage die Tabelle `keepalive`. GitHub schaltet geplante Workflows nach 60 Tagen ohne Commits im Repo ab,
-dann im Reiter Actions wieder einschalten. Schläft das Projekt doch ein, weckt man es im Dashboard mit
-einem Klick, die Boxen spielen solange den letzten Stand weiter.
+Datenverkehr im Monat, Dateien bis 50 MB.
+
+### Wachhalten: Supabase darf das Projekt nicht pausieren
+
+Supabase pausiert ein Free-Projekt, das über eine Woche zu wenig Zugriffe hat. Laut Supabase reichen „ein paar
+Anfragen pro Tag“. Pausiert gehen die Anmeldung im Panel und die Updates für die Boxen nicht, die Boxen spielen
+den letzten Stand weiter. Eine laufende Box meldet sich alle 10 Sekunden und verhindert das von selbst. Solange
+noch keine Box dauerhaft läuft, sorgt der Workflow `Supabase wachhalten` (`.github/workflows/keepalive.yml`,
+Skript `scripts/supabase-wachhalten.mjs`) dafür:
+
+- **Zweimal am Tag** (5:17 und 17:17 Uhr UTC) schreibt er dreimal einen Zufallswert in die Tabelle `keepalive`
+  und liest ihn jedes Mal wieder aus. Schreiben darf dort nur die Funktion `wachhalten`, und nur genau diesen
+  einen Wert in die eine Zeile.
+- **Pausiert trotzdem?** Dann startet er das Projekt selbst neu. Dafür braucht er das Secret
+  `SUPABASE_ACCESS_TOKEN` und die Variable `SUPABASE_PROJECT_ID`, beides gibt es schon für den Workflow `Backend`.
+- **Probleme meldet er als Issue** im Repo („Supabase wachhalten: Bitte nachsehen“), GitHub schickt dazu eine Mail.
+  Antwortet die Datenbank nicht, wird der Lauf außerdem rot. Ist nur der Supabase-Token abgelaufen, gibt es eine
+  Warnung und das Issue, denn dann gehen auch die Deploys im Workflow `Backend` nicht. Läuft wieder alles, schließt
+  er das Issue von selbst.
+
+Bis zum 6.12.2026 lief der Workflow nur alle zwei Tage mit einer einzigen Leseanfrage. Das war zu wenig: Das
+Projekt wurde pausiert, obwohl jeder Lauf grün war.
+
+Was tun, wenn das Issue kommt:
+
+1. Steht das Projekt im Supabase-Dashboard auf „Paused“ und hat der Workflow es nicht neu gestartet, dort auf
+   **Restore project** klicken. Das dauert ein paar Minuten, es geht nichts verloren.
+2. Ist der Token abgelaufen: unter [Access Tokens](https://supabase.com/dashboard/account/tokens) einen neuen
+   anlegen (am besten ohne Ablaufdatum) und in GitHub das Secret `SUPABASE_ACCESS_TOKEN` ersetzen.
+3. Wurde in der Zeit etwas an der Datenbank gemergt, den fehlgeschlagenen Lauf von `Backend` neu starten
+   („Re-run failed jobs“).
+
+Wer das Projekt absichtlich pausieren will, schaltet vorher den Workflow ab (Actions → Supabase wachhalten →
+Disable workflow), sonst startet er es wieder. GitHub schaltet geplante Workflows auch selbst nach 60 Tagen ohne
+Commits im Repo ab, dann dort wieder einschalten. Ist das Repo privat, zählt jeder Lauf als eine Minute gegen die
+Gratis-Minuten von GitHub Actions, zusammen etwa 60 im Monat.
 
 Wechsel auf **Pro (25 $ im Monat)**, sobald zahlende Kunden dranhängen: tägliche Backups,
 kein Einschlafen, 100 GB Dateien, größere Videos.
@@ -206,7 +236,7 @@ Braucht Docker.
 
 ```
 npm run backend:start     # lokaler Supabase-Server, zeigt URL und Publishable key
-npm run backend:test      # 22 Prüfungen: Koppeln und Sperren, Veröffentlichen, Befehle, fremde Daten gesperrt, KI, Bericht-Siegel
+npm run backend:test      # 23 Prüfungen: Koppeln und Sperren, Veröffentlichen, Befehle, fremde Daten gesperrt, KI, Bericht-Siegel, Wachhalten
 VITE_SUPABASE_URL=http://127.0.0.1:54321 VITE_SUPABASE_KEY=<publishable key> npm run dev
 ```
 
