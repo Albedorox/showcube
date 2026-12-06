@@ -18,12 +18,20 @@ reden direkt mit Supabase. Wenn ShowCube irgendwann umziehen soll: Supabase ist 
 normales Postgres, man kann es auch selbst betreiben.
 
 Grenzen des Free-Plans, die für die Piloten reichen: 500 MB Datenbank, 1 GB Dateien, 5 GB
-Datenverkehr im Monat, Dateien bis 50 MB. Ein Free-Projekt schläft nach einer Woche ohne Zugriffe
-ein. Eine laufende Box meldet sich alle 10 Sekunden und sollte das verhindern. Solange noch keine Box
-dauerhaft läuft, liest der Workflow `Supabase wachhalten` (`.github/workflows/keepalive.yml`) alle zwei
-Tage die Tabelle `keepalive`. GitHub schaltet geplante Workflows nach 60 Tagen ohne Commits im Repo ab,
-dann im Reiter Actions wieder einschalten. Schläft das Projekt doch ein, weckt man es im Dashboard mit
-einem Klick, die Boxen spielen solange den letzten Stand weiter.
+Datenverkehr im Monat, Dateien bis 50 MB. Supabase pausiert ein Free-Projekt, das über eine Woche zu
+wenig Zugriffe hat. Laut Supabase reichen „ein paar Anfragen pro Tag“. Eine laufende Box meldet sich alle
+10 Sekunden und verhindert das. Solange noch keine Box dauerhaft läuft, liest der Workflow
+`Supabase wachhalten` (`.github/workflows/keepalive.yml`) zweimal am Tag (5:17 und 17:17 Uhr UTC) jeweils
+dreimal die Tabelle `keepalive`. Bis zum 6.12.2026 war es nur eine Anfrage alle zwei Tage, das war zu
+wenig: Das Projekt wurde pausiert, obwohl jeder Lauf grün war. Ist das Repo privat, zählt jeder Lauf als
+eine Minute gegen die Gratis-Minuten von GitHub Actions, zusammen etwa 60 im Monat.
+
+Schlägt der Workflow fehl, schickt GitHub eine Mail. Dann im Supabase-Dashboard nachsehen: Steht das
+Projekt auf „Paused“, mit **Restore project** wieder starten (dauert ein paar Minuten, es geht nichts
+verloren). Die Boxen spielen solange den letzten Stand weiter, Anmeldung im Panel und Updates gehen erst
+danach wieder. Hat in der Zeit ein Merge Datenbank-Änderungen gebracht, den fehlgeschlagenen Lauf von
+`Backend` neu starten. GitHub schaltet geplante Workflows nach 60 Tagen ohne Commits im Repo ab, dann im
+Reiter Actions wieder einschalten.
 
 Wechsel auf **Pro (25 $ im Monat)**, sobald zahlende Kunden dranhängen: tägliche Backups,
 kein Einschlafen, 100 GB Dateien, größere Videos.

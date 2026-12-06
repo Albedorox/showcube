@@ -1,28 +1,40 @@
 # Hält das Supabase-Projekt im Free-Plan wach.
-# Supabase legt ein Free-Projekt nach etwa einer Woche ohne Zugriffe schlafen. Dieser Job liest alle
-# zwei Tage die Tabelle public.keepalive über die REST-API (mit dem öffentlichen Schlüssel aus
-# shared/backend.json). Schlägt er fehl, schickt GitHub eine Mail: dann im Supabase-Dashboard
-# nachsehen, ob das Projekt pausiert ist.
+# Supabase pausiert ein Free-Projekt, das über 7 Tage zu wenig Zugriffe hat. Laut Supabase reichen
+# „ein paar Anfragen pro Tag“ (https://supabase.com/docs/guides/platform/free-project-pausing).
+# Eine einzige Anfrage alle zwei Tage war zu wenig: Am 6.12.2026 war das Projekt pausiert, obwohl jeder
+# Lauf grün war. Darum läuft dieser Job zweimal am Tag und liest die Tabelle public.keepalive jedes Mal
+# dreimal über die REST-API (mit dem öffentlichen Schlüssel aus shared/backend.json).
+# Die Uhrzeit liegt absichtlich nicht auf der vollen Stunde: Dann verschiebt GitHub geplante Läufe am ehesten.
+# Schlägt der Job fehl, schickt GitHub eine Mail. Dann im Supabase-Dashboard nachsehen, ob das Projekt
+# pausiert ist, und es mit „Restore project“ wieder starten. Anleitung: docs/backend.md
 name: Supabase wachhalten
 
 on:
   schedule:
-    - cron: '17 6 */2 * *'
+    - cron: '17 5,17 * * *'
   workflow_dispatch:
 
 jobs:
   ping:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v5
         with: { sparse-checkout: shared/backend.json, sparse-checkout-cone-mode: false }
-      - name: Datenbank anfragen
+      - name: Datenbank dreimal anfragen
         run: |
           url=$(jq -r .url shared/backend.json)
           key=$(jq -r .key shared/backend.json)
-          for versuch in 1 2 3; do
-            antwort=$(curl -sS --fail-with-body -H "apikey: $key" "$url/rest/v1/keepalive?select=id") && break
-            echo "Versuch $versuch fehlgeschlagen: $antwort"; antwort=''; sleep 20
+          gut=0
+          for anfrage in 1 2 3; do
+            # Kurze Aussetzer (Netz, DNS) fängt curl mit Wiederholungen ab.
+            antwort=$(curl -sS --retry 3 --retry-delay 10 --retry-all-errors --fail-with-body \
+              -H "apikey: $key" "$url/rest/v1/keepalive?select=id") || antwort="Fehler: $antwort"
+            echo "Anfrage $anfrage: $antwort"
+            if [ "$antwort" = '[{"id":1}]' ]; then gut=$((gut + 1)); fi
+            if [ "$anfrage" -lt 3 ]; then sleep 20; fi
           done
-          echo "Antwort: $antwort"
-          test "$antwort" = '[{"id":1}]'
+          if [ "$gut" -ne 3 ]; then
+            echo "::error::Supabase hat nur $gut von 3 Anfragen beantwortet. Ist das Projekt pausiert? Siehe docs/backend.md."
+            exit 1
+          fi
