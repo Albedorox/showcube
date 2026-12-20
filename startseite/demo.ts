@@ -12,6 +12,7 @@
 // ruhigen Überblendung. Muster, Laufband und Zoom stehen still, das Handy blendet nur ein und aus.
 import { TEMPLATES } from '../shared/templates';
 import { bausteinSlide, drawLeiste, leisteH, type Baustein, type Leiste } from '../shared/bausteine';
+import { branchenStarten, filmStarten, schein } from './szenen';
 
 type Draw = (ctx: CanvasRenderingContext2D, w: number, h: number, d: any, t: number) => void;
 interface Folie { draw: Draw; dur: number; menu?: boolean; }
@@ -41,6 +42,7 @@ const FADE = .9;
 const stage = document.querySelector('.stage') as HTMLElement | null;
 const scr = stage && stage.querySelector('.scr') as HTMLElement | null;
 if (stage && scr) start(stage, scr);
+branchenStarten();
 
 function start(stage: HTMLElement, scr: HTMLElement) {
   const still = matchMedia('(prefers-reduced-motion: reduce)');
@@ -50,6 +52,8 @@ function start(stage: HTMLElement, scr: HTMLElement) {
   // Zwei Puffer für die Überblendung, damit jede Folie für sich mit voller Deckkraft gezeichnet wird.
   const bufA = document.createElement('canvas'), bufB = document.createElement('canvas');
   const phone = buildPhone(stage);
+  const glanz = schein(stage, cv);
+  filmStarten(stage);
 
   let idx = 0, since = performance.now(), prev = -1, visible = true, raf = 0;
   const fonts = (document as any).fonts ? Promise.race([document.fonts.ready, new Promise(r => setTimeout(r, 2000))]) : Promise.resolve();
@@ -93,13 +97,14 @@ function start(stage: HTMLElement, scr: HTMLElement) {
     ctx.beginPath(); ctx.rect(0, 0, w, sh); ctx.clip();
     ctx.drawImage(bufA, 0, 0, w, sh, 0, 0, w, sh); ctx.restore();
     drawLeiste(ctx, sh, w, lh, LEISTE, d, still.matches ? 0 : now / 1000, WX);
+    glanz(now);
     raf = requestAnimationFrame(frame);
   }
   const go = () => { if (!raf && visible) { since = performance.now(); if (FOLIEN[idx].menu) resetPrice(); raf = requestAnimationFrame(frame); } };
   // Nur zeichnen, solange der Fernseher zu sehen ist.
   new IntersectionObserver(es => { const v = es.some(e => e.isIntersecting); if (v && !visible) { visible = true; go(); } else visible = v; }).observe(stage);
   document.addEventListener('visibilitychange', () => { visible = !document.hidden; go(); });
-  fonts.then(() => { stage.classList.add('ready'); go(); });
+  fonts.then(() => { stage.classList.add('ready', 'an'); go(); });
 }
 function resetPrice() { if (salame >= 0) d.items[salame][1] = ALT; }
 

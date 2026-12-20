@@ -97,7 +97,7 @@ export async function website(umgebung, ziel, { seite } = {}) {
     '  <FilesMatch "\\.(html|js|css|webmanifest|txt|xml|sh)$">',
     '    Header set Cache-Control "no-cache"',
     '  </FilesMatch>',
-    '  <FilesMatch "\\.(png|jpg|webp|svg|woff2)$">',
+    '  <FilesMatch "\\.(png|jpg|webp|svg|woff2|mp4|webm)$">',
     '    Header set Cache-Control "public, max-age=604800"',
     '  </FilesMatch>',
     '  Header always set X-Content-Type-Options "nosniff"',
