@@ -1,6 +1,10 @@
 // Startseite (index.html): Verkaufsseite für Interessenten.
 import { test, expect, nurLinux, erwarteAufLeinwand, leinwandLeeren, uhrAnhalten, uhrVor } from './hilfen';
 
+// Bildvergleiche zeigen das Standbild der Hero-Szene: Das Video läuft unabhängig von der angehaltenen Uhr,
+// sein Bild wäre bei jedem Lauf ein anderes. Ob das Video selbst läuft, prüft ein eigener Test.
+const ohneVideo = (page: import('@playwright/test').Page) => page.route(/\.(mp4|webm)$/, r => r.abort());
+
 // Handy-Screenshot bei „Steuerung per Handy“: nur ein dünner Rahmen, Bild unverzerrt.
 // Früher griff die Hero-Regel für das animierte Handy auch hier (Polster, schwarzer Hintergrund, falsches Seitenverhältnis).
 async function pruefeHandyRahmen(page: import('@playwright/test').Page) {
@@ -85,6 +89,68 @@ test.describe('Startseite', () => {
     await pruefeHandyRahmen(page);
   });
 
+  test('der Bildschirm liegt genau auf dem Fernseher im Foto, das Video der Szene läuft', async ({ page }) => {
+    await page.goto('./');
+    const szene = page.locator('.stage .szene'), scr = page.locator('.stage .scr');
+    await expect.poll(() => page.locator('.stage img.foto').evaluate((e: HTMLImageElement) => e.complete && e.naturalWidth > 0)).toBe(true);
+    const [s, b] = [await szene.boundingBox(), await scr.boundingBox()];
+    // Lage aus dem Foto (scripts/szenen-bilder.py): links 11,9 %, oben 6 %, 77 % breit, 57 % hoch.
+    expect(Math.abs((b.x - s.x) / s.width - .119)).toBeLessThan(.01);
+    expect(Math.abs((b.y - s.y) / s.height - .06)).toBeLessThan(.01);
+    expect(Math.abs(b.width / s.width - .7745)).toBeLessThan(.01);
+    expect(Math.abs(b.height / s.height - .5702)).toBeLessThan(.01);
+    const film = page.locator('.stage video.film');
+    expect(await film.evaluate((v: HTMLVideoElement) => v.muted && v.loop && v.playsInline)).toBe(true);
+    await expect(film).toHaveClass(/laeuft/, { timeout: 15_000 });
+    await expect.poll(() => film.evaluate((v: HTMLVideoElement) => v.currentTime)).toBeGreaterThan(.5);
+  });
+
+  test('mit „Bewegung reduzieren“ bleibt das Foto stehen, Inhalte sind sofort sichtbar', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('./');
+    await page.waitForTimeout(1500);
+    expect(await page.locator('.stage video.film').evaluate((v: HTMLVideoElement) => v.paused)).toBe(true);
+    await expect(page.locator('.stage video.film')).not.toHaveClass(/laeuft/);
+    // Weiter unten, ohne zu scrollen: nichts ist durchsichtig, nur weil es noch nicht ins Bild gescrollt wurde.
+    const deckkraft = await page.locator('.feats .feat').last().evaluate(e => getComputedStyle(e).opacity);
+    expect(deckkraft).toBe('1');
+  });
+
+  test('Abschnitte blenden beim Scrollen ein', async ({ page }) => {
+    await page.goto('./');
+    const feat = page.locator('.feats .feat').first();
+    await expect(feat).toHaveClass(/zeig/);
+    await expect(feat).not.toHaveClass(/\bda\b/);
+    await feat.scrollIntoViewIfNeeded();
+    await expect(feat).toHaveClass(/\bda\b/);
+    await expect.poll(() => feat.evaluate(e => getComputedStyle(e).opacity)).toBe('1');
+  });
+
+  test('Branchen zeigen Fotos mit echten Folien auf dem Bildschirm', async ({ page }) => {
+    await page.goto('./');
+    const szenen = page.locator('#branchen .szene[data-szene]');
+    await expect(szenen).toHaveCount(4);
+    const texte: Record<string, string> = { imbiss: 'ANATOLIA GRILL', laden: 'Winter-Sale', makler: 'NEU IM ANGEBOT', praxis: 'WILLKOMMEN' };
+    for (const sz of await szenen.all()) {
+      await sz.scrollIntoViewIfNeeded();
+      await expect.poll(() => sz.locator('img.foto').evaluate((e: HTMLImageElement) => e.complete && e.naturalWidth > 0)).toBe(true);
+      await expect(sz.locator('.scr canvas.live')).toBeVisible();
+      await expect(sz).toHaveClass(/\ban\b/);
+      await erwarteAufLeinwand(page, texte[await sz.getAttribute('data-szene')]);
+      // Der Bildschirm liegt innerhalb des Fotos.
+      const [a, b] = [await sz.boundingBox(), await sz.locator('.scr').boundingBox()];
+      expect(b.x).toBeGreaterThan(a.x); expect(b.x + b.width).toBeLessThan(a.x + a.width);
+      expect(b.y).toBeGreaterThan(a.y); expect(b.y + b.height).toBeLessThan(a.y + a.height);
+    }
+  });
+
+  test('Panel-Screenshot steckt in einem Laptop-Rahmen', async ({ page }) => {
+    await page.goto('./');
+    const laptop = page.locator('.shots .laptop');
+    await expect(laptop.locator('.deckel img.wide')).toBeAttached();
+    await expect(laptop.locator('.fuss')).toBeAttached();
+  });
+
   test('Bildvergleich Steuerung per Handy (Desktop)', async ({ page }) => {
     nurLinux();
     await pruefeHandyRahmen(page);
@@ -93,6 +159,7 @@ test.describe('Startseite', () => {
 
   test('Bildvergleich oben (Desktop)', async ({ page }) => {
     nurLinux();
+    await ohneVideo(page);
     await uhrAnhalten(page);
     await page.goto('./');
     await uhrVor(page, 3000);
@@ -121,6 +188,7 @@ test.describe('Startseite auf dem Handy', () => {
 
   test('Bildvergleich oben @handy', async ({ page }) => {
     nurLinux();
+    await ohneVideo(page);
     await uhrAnhalten(page);
     await page.goto('./');
     await uhrVor(page, 3000);
