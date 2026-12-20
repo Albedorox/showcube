@@ -4,6 +4,8 @@ import { test, expect, nurLinux, erwarteAufLeinwand, leinwandLeeren, uhrAnhalten
 // Bildvergleiche zeigen das Standbild der Hero-Szene: Das Video läuft unabhängig von der angehaltenen Uhr,
 // sein Bild wäre bei jedem Lauf ein anderes. Ob das Video selbst läuft, prüft ein eigener Test.
 const ohneVideo = (page: import('@playwright/test').Page) => page.route(/\.(mp4|webm)$/, r => r.abort());
+// Vor dem Bildvergleich: Foto der Hero-Szene geladen und entschlüsselt, sonst fehlt es je nach Rechner noch.
+const fotoBereit = (page: import('@playwright/test').Page) => page.locator('.stage img.foto').evaluate((e: HTMLImageElement) => e.decode());
 
 // Handy-Screenshot bei „Steuerung per Handy“: nur ein dünner Rahmen, Bild unverzerrt.
 // Früher griff die Hero-Regel für das animierte Handy auch hier (Polster, schwarzer Hintergrund, falsches Seitenverhältnis).
@@ -162,6 +164,7 @@ test.describe('Startseite', () => {
     await ohneVideo(page);
     await uhrAnhalten(page);
     await page.goto('./');
+    await fotoBereit(page);
     await uhrVor(page, 3000);
     await expect(page).toHaveScreenshot('startseite-oben.png');
   });
@@ -191,6 +194,7 @@ test.describe('Startseite auf dem Handy', () => {
     await ohneVideo(page);
     await uhrAnhalten(page);
     await page.goto('./');
+    await fotoBereit(page);
     await uhrVor(page, 3000);
     await expect(page).toHaveScreenshot('startseite-oben-handy.png');
   });
