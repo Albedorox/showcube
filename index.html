@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-xNDhd1PFAMtzGf5ryFN3klJ0YLyPuBpG9s6g/ZvQXdQ='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://imrrbyeywegpmqxuinji.supabase.co; media-src 'self' data: blob: https://imrrbyeywegpmqxuinji.supabase.co; font-src 'self' data:; connect-src 'self' data: blob: https://imrrbyeywegpmqxuinji.supabase.co wss://imrrbyeywegpmqxuinji.supabase.co https://api.open-meteo.com https://geocoding-api.open-meteo.com; worker-src 'self'; manifest-src 'self'; frame-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-/x7W7R75k8Roq0WaVRQX9blP4OufE5xbAdzklGxsgpw=' 'sha256-bsSggFtjI8fjDoSGvEhWm2UPIrpoiDkwGHXvWJnI8Sc='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://imrrbyeywegpmqxuinji.supabase.co; media-src 'self' data: blob: https://imrrbyeywegpmqxuinji.supabase.co; font-src 'self' data:; connect-src 'self' data: blob: https://imrrbyeywegpmqxuinji.supabase.co wss://imrrbyeywegpmqxuinji.supabase.co https://api.open-meteo.com https://geocoding-api.open-meteo.com; worker-src 'self'; manifest-src 'self'; frame-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ShowCube: Digital Signage für kleine Betriebe | Plug &amp; Show</title>
 <meta name="description" content="ShowCube macht jeden Fernseher zur digitalen Speisekarte, zum Schaufenster-Bildschirm oder Info-Display. Box anstecken, Preise und Angebote in Sekunden per Handy ändern. Auch ohne Internet.">
@@ -45,6 +45,7 @@
   ]
 }
 </script>
+<script>document.documentElement.classList.add('js');</script>
 <style>
 /* Startseite für GitHub Pages. Verkaufsseite für Interessenten; die Links zu Panel, Player und Konfigurator stehen im Footer. */
 @font-face { font-family: "Bricolage Grotesque"; font-style: normal; font-display: swap; font-weight: 200 800; src: url("assets/fonts/bricolage-grotesque-latin-opsz-normal.woff2") format("woff2"); }
@@ -98,13 +99,33 @@ h1 em { font-style: normal; color: var(--accent); }
 .ticks { list-style: none; display: flex; flex-wrap: wrap; gap: 6px 20px; padding: 0; margin: 22px 0 0; font-size: 15px; font-weight: 600; color: var(--muted); }
 .ticks li::before { content: "✓"; color: var(--accent); font-weight: 800; margin-right: 7px; }
 
-/* Fernseher mit wechselnden Beispielen. Mit JavaScript zeichnet release/startseite-demo.js die echten Player-Folien
-   (Quelle startseite/demo.ts) in ShowCube-Farben. Ein Handy mit dem Panel fliegt für die Preisänderung herein und
-   wieder hinaus. Ohne JavaScript laufen die CSS-Folien. */
-.stage { position: relative; padding-bottom: 100px; }
-.tv { position: relative; aspect-ratio: 16 / 9; border-radius: 14px; background: #0a0a0a; padding: 10px; box-shadow: 0 30px 60px -20px rgba(0,0,0,.45); }
-.scr { position: relative; height: 100%; border-radius: 6px; overflow: hidden; background: #111; container-type: inline-size; }
-.sl { position: absolute; inset: 0; display: flex; flex-direction: column; padding: 6cqw 6cqw 0; opacity: 0; animation: sl 18s infinite; }
+/* Fernseher mit wechselnden Beispielen. Die Szene ist ein Foto (assets/szenen/pizzeria.webp, mit KI erzeugt),
+   der Bildschirm darin ist dunkel. Darauf liegt .scr genau auf der Bildfläche (Lage in Prozent des Fotos).
+   Darüber läuft ein kurzes Video derselben Szene (assets/szenen/pizzeria-*.mp4/webm).
+   Mit JavaScript zeichnet release/startseite-demo.js die echten Player-Folien hinein (Quelle startseite/demo.ts).
+   Ein Handy mit dem Panel fliegt für die Preisänderung herein, die Box auf dem Regal leuchtet beim Veröffentlichen kurz auf.
+   Ohne JavaScript laufen die CSS-Folien. */
+.stage { position: relative; container-type: inline-size; }
+/* Die Maske schneidet auch Video und gezoomte Ebenen sauber an den runden Ecken ab (overflow allein reicht in Chrome nicht). */
+.szene { position: relative; border-radius: 22px; overflow: hidden; background: #d9d2c5; isolation: isolate; -webkit-mask-image: linear-gradient(#000, #000); mask-image: linear-gradient(#000, #000); }
+.stage { border-radius: 22px; box-shadow: 0 40px 80px -34px rgba(20,24,26,.55), 0 0 0 1px rgba(20,24,26,.06); }
+.szene .zoom { position: absolute; inset: 0; transform-origin: 50% 32%; }
+.stage .szene { aspect-ratio: 1765 / 1324; }
+.stage.an .szene .zoom { animation: zoom 24s ease-in-out infinite alternate; }
+@keyframes zoom { from { transform: scale(1); } to { transform: scale(1.045); } }
+.szene .foto { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.scr { position: absolute; overflow: hidden; background: #0c0e0d; container-type: inline-size; border-radius: 2px; }
+.stage .scr { left: 11.9%; top: 5.97%; width: 77.45%; height: 57.02%; }
+/* Video der Szene (mit KI erzeugt, MAGI-2): ruhige Kamera, die Lampe schwingt ins Bild, das Licht atmet.
+   Es liegt über dem Foto und blendet erst ein, wenn es wirklich läuft. Bei „Bewegung reduzieren“ bleibt das Foto stehen. */
+.szene .film { opacity: 0; transition: opacity 1.2s; }
+.szene .film.laeuft { opacity: 1; }
+/* Schein des Bildschirms auf der Wand. */
+.szene canvas.schein { position: absolute; left: 2%; top: -8%; width: 96%; height: 84%; filter: blur(34px) saturate(1.4); mix-blend-mode: screen; opacity: .5; pointer-events: none; }
+.szene .led { position: absolute; left: 87%; top: 81.6%; width: 2.4%; aspect-ratio: 1; border-radius: 30%; transform: translate(-50%, -50%); pointer-events: none; opacity: 0; }
+.stage:has(.phone[data-st="live"]) .led { animation: led 1.6s ease-out; }
+@keyframes led { 0% { opacity: 0; box-shadow: 0 0 0 0 rgba(70,201,176,.9); } 15% { opacity: 1; } 100% { opacity: 0; box-shadow: 0 0 0 4cqw rgba(70,201,176,0); } }
+.stage .sl { position: absolute; inset: 0; display: flex; flex-direction: column; padding: 6cqw 6cqw 0; opacity: 0; animation: sl 18s infinite; }
 .sl:nth-child(2) { animation-delay: 6s; } .sl:nth-child(3) { animation-delay: 12s; }
 @keyframes sl { 0% { opacity: 0; } 3%, 33% { opacity: 1; } 36%, 100% { opacity: 0; } }
 .sl .k { font: 700 2.2cqw/1 var(--font-body); letter-spacing: .1em; text-transform: uppercase; }
@@ -135,22 +156,14 @@ h1 em { font-style: normal; color: var(--accent); }
 .s-laden .cd { display: flex; gap: 1.6cqw; margin-top: 3.4cqw; }
 .s-laden .cd span { background: rgba(0,0,0,.22); border-radius: 1.4cqw; padding: 1.6cqw 2.2cqw; font: 600 2.1cqw/1.2 var(--font-body); text-align: center; }
 .s-laden .cd b { display: block; font: 800 5cqw/1 var(--font-display); }
-.sill { position: absolute; left: -3%; right: -3%; bottom: 34px; height: 10px; border-radius: 6px; background: color-mix(in srgb, var(--ink) 14%, var(--bg)); }
-.box { position: absolute; right: 9%; bottom: 44px; width: 46px; height: 46px; border-radius: 11px; background: linear-gradient(180deg, #0e8a75, #096555); box-shadow: inset 0 -5px 0 rgba(0,0,0,.2), 0 10px 18px -8px rgba(0,0,0,.5); display: grid; place-items: center; }
-.box::after { content: ""; width: 15px; height: 15px; border-radius: 4px; background: #fff; }
-.box::before { content: ""; position: absolute; right: 100%; bottom: 8px; width: 22cqw; max-width: 150px; height: 3px; background: #1d2321; border-radius: 2px; }
-.stand { position: absolute; left: 50%; bottom: 44px; width: 9%; height: 56px; transform: translateX(-50%); background: #1a1a1a; }
-.stand::after { content: ""; position: absolute; left: -90%; right: -90%; bottom: 0; height: 7px; border-radius: 4px 4px 0 0; background: #1a1a1a; }
-.cap { position: absolute; left: 0; bottom: 0; font-size: 13px; color: var(--muted); }
-.stage { container-type: inline-size; }
-.tv::after { content: ""; position: absolute; inset: 10px; border-radius: 6px; pointer-events: none; background: linear-gradient(115deg, rgba(255,255,255,.045) 0 28%, transparent 28.2%); }
-.tv::before { content: ""; position: absolute; right: 50%; bottom: 3px; width: 4px; height: 4px; border-radius: 50%; background: #3fd9a0; box-shadow: 0 0 6px #3fd9a0; }
+.hero-bild .cap { display: block; margin-top: 14px; font-size: 13px; color: var(--muted); }
+.hero-bild { min-width: 0; }
 .scr canvas.live { position: absolute; inset: 0; width: 100%; height: 100%; display: block; opacity: 0; transition: opacity .6s; }
 .stage.ready .scr canvas.live { opacity: 1; }
 .stage.ready .sl { visibility: hidden; animation: none; }
 /* Handy mit dem Panel: fliegt herein, ändert einen Preis, kurz danach steht er im Fernseher, dann fliegt es wieder hinaus. */
 /* Nur das animierte Handy im Hero. Der Handy-Screenshot bei „Steuerung per Handy“ (.shots .phone) hat seinen eigenen, dünnen Rahmen. */
-.stage .phone { position: absolute; left: 3%; bottom: 46px; width: 19cqw; aspect-ratio: 9 / 18.5; border-radius: 3cqw; background: #0c0f0e; padding: .9cqw; box-shadow: 0 18px 30px -12px rgba(0,0,0,.55), inset 0 0 0 .35cqw #2a302e; z-index: 2; transform-origin: 50% 100%; transition: transform .75s cubic-bezier(.2,.9,.25,1.05), opacity .45s; }
+.stage .phone { position: absolute; left: -5%; bottom: 7%; width: 19cqw; aspect-ratio: 9 / 18.5; border-radius: 3cqw; background: #0c0f0e; padding: .9cqw; box-shadow: 0 18px 30px -12px rgba(0,0,0,.55), inset 0 0 0 .35cqw #2a302e; z-index: 2; transform-origin: 50% 100%; transition: transform .75s cubic-bezier(.2,.9,.25,1.05), opacity .45s; }
 .stage .phone[data-st="off"], .stage .phone:not([data-st]) { opacity: 0; transform: translate(-70%, 28%) rotate(-14deg); transition: transform .65s cubic-bezier(.55,0,.75,.2), opacity .5s .1s; }
 .stage .phone:not([data-st="off"]) { transform: rotate(-4deg); }
 .pscr { height: 100%; border-radius: 2.2cqw; overflow: hidden; background: #f6f5f1; color: #18201f; padding: 3.4cqw 1.2cqw 1.2cqw; display: flex; flex-direction: column; gap: 1cqw; font: 600 1.3cqw/1.25 var(--font-body); position: relative; }
@@ -171,7 +184,8 @@ h1 em { font-style: normal; color: var(--accent); }
 .phone[data-st="live"] .ptoast { opacity: 1; transform: none; }
 @media (prefers-reduced-motion: reduce) { .pscr li, .pbtn, .ptoast, .scr canvas.live { transition: none; } .phone[data-st="type"] li.hit b::after { animation: none; }
   .stage .phone, .stage .phone[data-st="off"], .stage .phone:not([data-st]), .stage .phone:not([data-st="off"]) { transform: none; transition: opacity .4s; } }
-@media (prefers-reduced-motion: reduce) { .bar .run span { animation: none; padding-left: 0; } .sl { animation: none; } .sl:first-child { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .bar .run span { animation: none; padding-left: 0; } .sl { animation: none; } .sl:first-child { opacity: 1; }
+  .stage.an .szene .zoom { animation: none; } .szene .film { display: none; } }
 
 /* Abschnitte */
 section { padding: 72px 0; }
@@ -200,7 +214,15 @@ h3 { font: 800 22px/1.2 var(--font-display); margin: 0 0 8px; letter-spacing: -.
 .dark .kicker { color: var(--mint); } .dark .sub { color: var(--deep-muted); }
 .show { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 48px; align-items: center; }
 .shots { position: relative; padding: 0 0 0 56px; }
-.shots .wide { border-radius: 12px; border: 1px solid var(--deep-line); box-shadow: 0 30px 60px -24px rgba(0,0,0,.6); }
+/* Laptop-Rahmen um den Panel-Screenshot: Deckel mit schmalem Rand und Kamera, darunter die Unterseite mit Griffmulde. */
+.laptop { position: relative; }
+.laptop .deckel { position: relative; background: #0a0d0c; border-radius: 16px 16px 6px 6px; padding: 2.4% 2.4% 3%; box-shadow: 0 0 0 1px #2c3734, 0 40px 70px -30px rgba(0,0,0,.75); }
+.laptop .deckel::before { content: ""; position: absolute; top: .9%; left: 50%; width: 6px; height: 6px; border-radius: 50%; background: #1f2a27; transform: translateX(-50%); }
+.laptop .wide { border-radius: 4px; }
+.laptop .fuss { position: relative; height: 16px; margin: 0 -7%; background: linear-gradient(180deg, #d9dfdc, #9aa4a0 70%, #7f8985); border-radius: 2px 2px 16px 16px; box-shadow: 0 18px 30px -16px rgba(0,0,0,.8); }
+.laptop .fuss::before { content: ""; position: absolute; left: 50%; top: 0; width: 15%; height: 6px; transform: translateX(-50%); background: #8a9490; border-radius: 0 0 8px 8px; }
+.js .shots.zeig .phone { translate: 0 48px; opacity: 0; transition: translate 1s .45s cubic-bezier(.2,.7,.2,1), opacity .7s .45s; }
+.js .shots.zeig.da .phone { translate: 0 0; opacity: 1; }
 .shots .phone { position: absolute; left: 0; bottom: -28px; width: 27%; height: auto; border-radius: 16px; border: 4px solid #0a0f0e; box-shadow: 0 0 0 1px #2a302e, 0 20px 40px -14px rgba(0,0,0,.7); }
 .pts { list-style: none; padding: 0; margin: 0 0 30px; display: grid; gap: 16px; }
 .pts li { padding-left: 34px; position: relative; color: var(--deep-muted); font-size: 16px; }
@@ -209,7 +231,13 @@ h3 { font: 800 22px/1.2 var(--font-display); margin: 0 0 8px; letter-spacing: -.
 .dark .btn { background: transparent; color: var(--deep-ink); border-color: var(--deep-line); }
 .dark .btn.primary { background: var(--mint); color: #0b1312; border-color: var(--mint); }
 
-.branche { display: flex; flex-direction: column; }
+.branche { display: flex; flex-direction: column; overflow: hidden; }
+.branche .szene { margin: -26px -26px 22px; border-radius: 0; box-shadow: none; aspect-ratio: 3 / 2; background: #1c2220; }
+.branche .szene { transition: transform .8s cubic-bezier(.2,.7,.2,1); transform-origin: 50% 100%; }
+.branche:hover .szene { transform: scale(1.04); }
+.branche .scr canvas.live { opacity: 0; transition: opacity .8s; }
+.branche .szene.an .scr canvas.live { opacity: 1; }
+.branche .ic { margin-top: -50px; position: relative; box-shadow: 0 6px 16px -6px rgba(0,0,0,.25); background: var(--surface); border: 1px solid var(--line); }
 .branche ul { margin: 14px 0 0; padding: 0; list-style: none; font-size: 15px; display: grid; gap: 6px; }
 .branche li { padding-left: 22px; position: relative; }
 .branche li::before { content: ""; position: absolute; left: 4px; top: .6em; width: 7px; height: 7px; border-radius: 2px; background: var(--accent); }
@@ -257,6 +285,53 @@ footer { padding: 48px 0 56px; color: var(--muted); font-size: 15px; }
 .fgrid p { margin: 12px 0 0; max-width: 24em; }
 .legal { display: flex; flex-wrap: wrap; gap: 8px 20px; justify-content: space-between; padding-top: 22px; font-size: 14px; }
 
+/* ---------- Bewegung ----------
+   Hero: Texte und Szene kommen beim Laden nacheinander herein. Beim Scrollen blenden Abschnitte, Karten und Funktionen
+   von unten ein (Klasse .zeig, gesetzt vom Skript unten, nur mit JavaScript). Symbole der Funktionen zeichnen sich,
+   die Schritte verbindet eine Linie, die mitläuft. Bei „Bewegung reduzieren“ steht alles still und ist sofort da. */
+@keyframes auf { from { opacity: 0; transform: translateY(22px); } to { opacity: 1; transform: none; } }
+.hero > div:first-child > * { animation: auf .8s cubic-bezier(.2,.7,.2,1) both; }
+.hero > div:first-child > :nth-child(2) { animation-delay: .08s; } .hero > div:first-child > :nth-child(3) { animation-delay: .16s; }
+.hero > div:first-child > :nth-child(4) { animation-delay: .24s; } .hero > div:first-child > :nth-child(5) { animation-delay: .32s; }
+.stage { animation: auf 1s .2s cubic-bezier(.2,.7,.2,1) both; }
+h1 em { background: linear-gradient(90deg, var(--accent), var(--mint), var(--accent)) 0 0 / 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: glanz 6s ease-in-out infinite; }
+@keyframes glanz { 50% { background-position: 100% 0; } }
+.js .zeig { opacity: 0; transform: translateY(28px); transition: opacity .75s cubic-bezier(.2,.7,.2,1), transform .75s cubic-bezier(.2,.7,.2,1); transition-delay: calc(var(--i, 0) * 80ms); }
+.js .zeig.da { opacity: 1; transform: none; }
+.card { transition: transform .3s cubic-bezier(.2,.7,.2,1), box-shadow .3s, border-color .3s; }
+.vs .card:hover, .grid2 .card:hover, .plan:hover, .extra .card:hover { transform: translateY(-5px); box-shadow: 0 22px 40px -24px rgba(20,24,26,.35); }
+.js .zeig.card:hover { transition-delay: 0s; }
+.js .feat svg :is(path, circle, rect) { stroke-dasharray: 1; stroke-dashoffset: 0; }
+.js .feat.zeig svg :is(path, circle, rect) { stroke-dashoffset: 1; transition: stroke-dashoffset 1.4s cubic-bezier(.4,0,.2,1); transition-delay: calc(var(--i, 0) * 80ms + .25s); }
+.js .feat.zeig.da svg :is(path, circle, rect) { stroke-dashoffset: 0; }
+.feat svg { transition: transform .3s; } .feat:hover svg { transform: scale(1.15) rotate(-4deg); }
+.steps { position: relative; }
+.steps li { position: relative; }
+.js .steps.zeig li::before { transform: scale(.3); opacity: 0; transition: transform .5s cubic-bezier(.3,1.6,.5,1), opacity .3s; }
+.js .steps.zeig.da li::before { transform: none; opacity: 1; } .js .steps.zeig.da li:nth-child(2)::before { transition-delay: .7s; } .js .steps.zeig.da li:nth-child(3)::before { transition-delay: 1.3s; }
+.top::after { content: ""; position: absolute; left: 0; bottom: -1px; height: 2px; width: 100%; background: linear-gradient(90deg, var(--accent), var(--mint)); transform-origin: 0 50%; transform: scaleX(var(--weit, 0)); }
+/* Laufband mit Branchen unter dem Hero. */
+.band { overflow: hidden; border-block: 1px solid var(--line); padding: 16px 0; -webkit-mask: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent); mask: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent); }
+.band div { display: flex; width: max-content; animation: band 46s linear infinite; }
+.band span { font: 700 19px/1 var(--font-display); color: var(--muted); white-space: nowrap; padding-right: 34px; display: inline-flex; align-items: center; gap: 34px; }
+.band span::after { content: ""; width: 9px; height: 9px; border-radius: 3px; background: var(--accent); opacity: .65; }
+@keyframes band { to { transform: translateX(-50%); } }
+.band:hover div { animation-play-state: paused; }
+/* Abschluss: Würfel aus den Markenfarben drehen sich langsam im Hintergrund. */
+.final { position: relative; overflow: hidden; isolation: isolate; }
+.final .wuerfel { position: absolute; right: -60px; top: -70px; width: 260px; height: 260px; z-index: -1; pointer-events: none; }
+.final .wuerfel i { position: absolute; inset: 0; margin: auto; border-radius: 22%; animation: drehen 28s linear infinite; }
+.final .wuerfel i:nth-child(1) { width: 100%; height: 100%; background: rgba(255,255,255,.08); }
+.final .wuerfel i:nth-child(2) { width: 70%; height: 70%; background: rgba(255,255,255,.09); animation-direction: reverse; animation-duration: 22s; }
+.final .wuerfel i:nth-child(3) { width: 40%; height: 40%; background: rgba(255,255,255,.12); animation-duration: 16s; }
+@keyframes drehen { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .hero > div:first-child > *, .stage, h1 em, .band div, .final .wuerfel i { animation: none; }
+  .js .shots.zeig .phone { translate: none; opacity: 1; transition: none; }
+  .js .zeig, .js .feat.zeig svg :is(path, circle, rect), .js .steps.zeig li::before { opacity: 1; transform: none; stroke-dashoffset: 0; transition: none; }
+  .card, .feat svg { transition: none; } .vs .card:hover, .grid2 .card:hover, .plan:hover, .extra .card:hover { transform: none; }
+}
+
 @media (max-width: 980px) {
   .nav { display: none; } .top .btn { margin-left: auto; }
   .hero, .show, .final { grid-template-columns: minmax(0, 1fr); }
@@ -269,7 +344,7 @@ footer { padding: 48px 0 56px; color: var(--muted); font-size: 15px; }
   section { padding: 56px 0; }
 }
 @media (max-width: 640px) {
-  .stage .phone { width: 23cqw; }
+  .stage .phone { width: 23cqw; left: 2%; }
   body { font-size: 16px; }
   .wrap { padding: 0 16px; }
   .grid2, .extra { grid-template-columns: minmax(0, 1fr); }
@@ -277,7 +352,6 @@ footer { padding: 48px 0 56px; color: var(--muted); font-size: 15px; }
   .cta .btn { width: 100%; }
   .final { padding: 36px 24px; border-radius: 22px; }
   .shots { padding-left: 28px; }
-  .box { width: 36px; height: 36px; border-radius: 9px; } .box::after { width: 12px; height: 12px; } .box::before { width: 60px; }
   .fgrid { grid-template-columns: minmax(0, 1fr); gap: 26px; }
 }
 </style>
@@ -315,45 +389,59 @@ footer { padding: 48px 0 56px; color: var(--muted); font-size: 15px; }
         <li>Server in Deutschland</li>
       </ul>
     </div>
+    <div class="hero-bild">
     <div class="stage" role="img" aria-label="Fernseher mit wechselnden Folien einer Pizzeria: Mittagskarte, Mittagsdeal, Google-Bewertungen, Countdown-Aktion und QR-Code zur Karte. Zwischendurch kommt ein Handy ins Bild, auf dem ein Preis geändert wird, der sofort im Fernseher erscheint. Daneben die ShowCube-Box.">
-      <div class="tv">
-        <div class="scr">
-          <div class="sl s-gastro">
-            <div class="k">Pizzeria Da Marco</div>
-            <div class="t">Mittagstisch</div>
-            <ul>
-              <li>Margherita<i></i><b>7,50 €</b></li>
-              <li>Salame<i></i><b>8,90 €</b></li>
-              <li>Funghi<i></i><b>8,50 €</b></li>
-              <li>Diavola<i></i><b>9,50 €</b></li>
-            </ul>
-            <div class="bar"><div class="run"><span>Heute frisch: Kürbis-Pizza mit Salbei · Jeden Mittwoch Pasta-Abend · Auch zum Mitnehmen</span></div><span>9°</span><b>12:30</b></div>
-          </div>
-          <div class="sl s-makler">
-            <div class="ph"></div>
-            <div class="tx">
-              <div class="k">Neu im Angebot</div>
-              <div class="t">Einfamilienhaus mit Garten</div>
-              <p class="f">142 m² Wohnfläche<br>5 Zimmer · Baujahr 2009<br>Ruhige Lage am Ortsrand</p>
-              <div class="p">489.000 €</div>
-              <div class="q">Exposé per QR-Code aufs Handy</div>
+      <div class="szene">
+        <div class="zoom">
+          <img class="foto" src="assets/szenen/pizzeria.webp" srcset="assets/szenen/pizzeria-klein.webp 800w, assets/szenen/pizzeria.webp 1600w" sizes="(max-width: 980px) 100vw, 540px" width="1600" height="1200" fetchpriority="high" alt="">
+          <video class="foto film" muted loop playsinline preload="none" aria-hidden="true" disablepictureinpicture>
+            <source src="assets/szenen/pizzeria-800.webm" type="video/webm" media="(max-width: 700px)">
+            <source src="assets/szenen/pizzeria-800.mp4" type="video/mp4" media="(max-width: 700px)">
+            <source src="assets/szenen/pizzeria-1280.webm" type="video/webm">
+            <source src="assets/szenen/pizzeria-1280.mp4" type="video/mp4">
+          </video>
+          <canvas class="schein" aria-hidden="true"></canvas>
+          <div class="scr">
+            <div class="sl s-gastro">
+              <div class="k">Pizzeria Da Marco</div>
+              <div class="t">Mittagstisch</div>
+              <ul>
+                <li>Margherita<i></i><b>7,50 €</b></li>
+                <li>Salame<i></i><b>8,90 €</b></li>
+                <li>Funghi<i></i><b>8,50 €</b></li>
+                <li>Diavola<i></i><b>9,50 €</b></li>
+              </ul>
+              <div class="bar"><div class="run"><span>Heute frisch: Kürbis-Pizza mit Salbei · Jeden Mittwoch Pasta-Abend · Auch zum Mitnehmen</span></div><span>9°</span><b>12:30</b></div>
+            </div>
+            <div class="sl s-makler">
+              <div class="ph"></div>
+              <div class="tx">
+                <div class="k">Neu im Angebot</div>
+                <div class="t">Einfamilienhaus mit Garten</div>
+                <p class="f">142 m² Wohnfläche<br>5 Zimmer · Baujahr 2009<br>Ruhige Lage am Ortsrand</p>
+                <div class="p">489.000 €</div>
+                <div class="q">Exposé per QR-Code aufs Handy</div>
+              </div>
+            </div>
+            <div class="sl s-laden">
+              <div class="k">Nur diese Woche</div>
+              <div class="t">Winter-Sale</div>
+              <div class="big">20 % auf alle Jacken</div>
+              <div class="cd"><span><b>2</b>Tage</span><span><b>14</b>Std.</span><span><b>36</b>Min.</span></div>
             </div>
           </div>
-          <div class="sl s-laden">
-            <div class="k">Nur diese Woche</div>
-            <div class="t">Winter-Sale</div>
-            <div class="big">20 % auf alle Jacken</div>
-            <div class="cd"><span><b>2</b>Tage</span><span><b>14</b>Std.</span><span><b>36</b>Min.</span></div>
-          </div>
+          <span class="led"></span>
         </div>
       </div>
-      <div class="stand"></div><div class="sill"></div><div class="box"></div>
-      <span class="cap">Beispielinhalte, so wie sie auf dem Fernseher laufen.</span>
+    </div>
+      <span class="cap">Beispielinhalte, so wie sie auf dem Fernseher laufen. Foto und Video sind mit KI erzeugt.</span>
     </div>
   </div>
 </div>
 
-<section id="warum" aria-labelledby="h-warum" style="padding-top:24px">
+<div class="band" aria-hidden="true"><div><span>Pizzeria</span><span>Imbiss</span><span>Café</span><span>Bäckerei</span><span>Restaurant</span><span>Modeladen</span><span>Friseur</span><span>Blumenladen</span><span>Kosmetik</span><span>Werkstatt</span><span>Immobilienmakler</span><span>Arztpraxis</span><span>Fitnessstudio</span><span>Hotel</span><span>Vereinsheim</span><span>Pizzeria</span><span>Imbiss</span><span>Café</span><span>Bäckerei</span><span>Restaurant</span><span>Modeladen</span><span>Friseur</span><span>Blumenladen</span><span>Kosmetik</span><span>Werkstatt</span><span>Immobilienmakler</span><span>Arztpraxis</span><span>Fitnessstudio</span><span>Hotel</span><span>Vereinsheim</span></div></div>
+
+<section id="warum" aria-labelledby="h-warum">
   <div class="wrap">
     <p class="kicker">Warum ShowCube</p>
     <h2 id="h-warum">Ein Bildschirm verkauft nur, wenn er aktuell ist</h2>
@@ -408,7 +496,7 @@ footer { padding: 48px 0 56px; color: var(--muted); font-size: 15px; }
       <div class="cta"><a class="btn primary" href="release/panel.html?demo">Demo öffnen</a></div>
     </div>
     <div class="shots">
-      <img class="wide" src="release/pwa/screen-wide.png" width="1440" height="900" loading="lazy" alt="ShowCube Cloud am Rechner: Übersicht aller Bildschirme mit Vorschau und Status">
+      <div class="laptop"><div class="deckel"><img class="wide" src="release/pwa/screen-wide.png" width="1440" height="900" loading="lazy" alt="ShowCube Cloud am Rechner: Übersicht aller Bildschirme mit Vorschau und Status"></div><div class="fuss"></div></div>
       <img class="phone" src="release/pwa/screen-phone.png" width="780" height="1688" loading="lazy" alt="ShowCube Cloud auf dem Handy">
     </div>
   </div>
@@ -421,24 +509,28 @@ footer { padding: 48px 0 56px; color: var(--muted); font-size: 15px; }
     <p class="sub">Ob ein Bildschirm über der Theke oder mehrere in verschiedenen Filialen: ShowCube passt zu Betrieben, die sich um ihr Geschäft kümmern wollen, nicht um Technik.</p>
     <div class="grid2">
       <article class="card branche">
+        <div class="szene" data-szene="imbiss"><img class="foto" src="assets/szenen/imbiss.webp" width="1100" height="733" loading="lazy" alt="Imbiss-Theke mit Bildschirm, auf dem die Speisekarte läuft (KI-Illustration)"><div class="scr" style="left:30.21%;top:11.42%;width:39.54%;height:33.41%"></div></div>
         <span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3v7a3 3 0 006 0V3M8 3v18M17 21V3c-2 1-3.5 3.5-3.5 7 0 2 1.5 3 3.5 3"/></svg></span>
         <h3>Digitale Speisekarte für Gastronomie</h3>
         <p>Für Imbiss, Döner, Pizzeria, Café, Bäckerei und Restaurant. Die Menütafel über der Theke wird zur digitalen Speisekarte, die du selbst pflegst.</p>
         <ul><li>Mittags- und Abendkarte wechseln automatisch</li><li>„Heute aus“ mit einem Fingertipp</li><li>Tagesangebot und Aktionen mit Ablaufdatum</li></ul>
       </article>
       <article class="card branche">
+        <div class="szene" data-szene="laden"><img class="foto" src="assets/szenen/laden.webp" width="1100" height="733" loading="lazy" alt="Schaufenster eines Modeladens mit Bildschirm im Hochformat (KI-Illustration)"><div class="scr" style="left:39.98%;top:18.87%;width:19.99%;height:54.45%"></div></div>
         <span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9l1.5-5h15L21 9M4 9v11h16V9M9 20v-6h6v6"/></svg></span>
         <h3>Schaufenster-Bildschirm für Läden</h3>
         <p>Für Einzelhandel, Friseur, Kosmetik, Blumenladen und Werkstatt. Das digitale Schaufenster wirbt auch dann, wenn der Laden zu ist.</p>
         <ul><li>Angebote und Neuheiten im Wechsel</li><li>Countdown bis zum Ende einer Aktion</li><li>QR-Code zu Shop, Termin oder Bewertung</li></ul>
       </article>
       <article class="card branche">
+        <div class="szene" data-szene="makler"><img class="foto" src="assets/szenen/makler.webp" width="1100" height="733" loading="lazy" alt="Schaufenster eines Maklerbüros mit Bildschirm, der Objekte zeigt (KI-Illustration)"><div class="scr" style="left:28.65%;top:32.15%;width:42.67%;height:33.95%"></div></div>
         <span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-7 9 7M5 10v10h14V10M10 20v-5h4v5"/></svg></span>
         <h3>Digitales Schaufenster für Immobilienmakler</h3>
         <p>Statt Aushängen, die vergilben: aktuelle Objekte mit Bild, Eckdaten und Preis, rund um die Uhr sichtbar.</p>
         <ul><li>Neue Objekte in Minuten im Fenster</li><li>Verkauftes verschwindet sofort</li><li>QR-Code führt direkt zum Exposé</li></ul>
       </article>
       <article class="card branche">
+        <div class="szene" data-szene="praxis"><img class="foto" src="assets/szenen/praxis.webp" width="1100" height="733" loading="lazy" alt="Wartezimmer einer Praxis mit Info-Bildschirm (KI-Illustration)"><div class="scr" style="left:31.53%;top:24.22%;width:37.54%;height:30.95%"></div></div>
         <span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4M12 7.5v6M9 10.5h6"/></svg></span>
         <h3>Info-Bildschirm für Praxis, Studio und Empfang</h3>
         <p>Für Wartezimmer, Fitnessstudio, Hotel und Vereinsheim. Hinweise, Öffnungszeiten und Leistungen, immer auf dem aktuellen Stand.</p>
@@ -530,6 +622,7 @@ footer { padding: 48px 0 56px; color: var(--muted); font-size: 15px; }
 <section id="kontakt" aria-labelledby="h-kontakt" style="padding-top:24px">
   <div class="wrap">
     <div class="final">
+      <span class="wuerfel" aria-hidden="true"><i></i><i></i><i></i></span>
       <div>
         <h2 id="h-kontakt">Sieh es dir in deinem Laden an</h2>
         <p>ShowCube startet gerade mit den ersten Pilotbetrieben. Probier die Demo aus, setz den Bildschirm in ein Foto deines Schaufensters oder frag eine Testbox an.</p>
@@ -569,7 +662,29 @@ footer { padding: 48px 0 56px; color: var(--muted); font-size: 15px; }
 </footer>
 <script src="release/startseite-demo.js" defer></script>
 <script>
-addEventListener('scroll', function () { document.getElementById('top').classList.toggle('scrolled', scrollY > 8); }, { passive: true });
+(function () {
+  var top = document.getElementById('top');
+  function scroll() {
+    top.classList.toggle('scrolled', scrollY > 8);
+    var h = document.documentElement.scrollHeight - innerHeight;
+    top.style.setProperty('--weit', h > 0 ? Math.min(1, scrollY / h).toFixed(4) : 0);
+  }
+  addEventListener('scroll', scroll, { passive: true }); scroll();
+  // Einblenden beim Scrollen: Elemente bekommen .zeig und, sobald sie zu sehen sind, .da. Geschwister kommen nacheinander (--i).
+  if (!('IntersectionObserver' in window)) return;
+  var wahl = 'section .kicker, section h2, section .sub, .vs > .card, .steps, .grid2 > .card, .feats > .feat, .plans > .plan, .extra > .card, .faq details, .final, .shots, .pts li';
+  var io = new IntersectionObserver(function (es) {
+    es.forEach(function (e) { if (e.isIntersecting) { e.target.classList.add('da'); io.unobserve(e.target); } });
+  }, { rootMargin: '0px 0px -8% 0px' });
+  document.querySelectorAll(wahl).forEach(function (el) {
+    if (el.closest('.hero')) return;
+    var g = Array.prototype.indexOf.call(el.parentNode.children, el);
+    if (/^(H2|P)$/.test(el.tagName)) g = 0;
+    el.style.setProperty('--i', Math.min(g, 6));
+    el.classList.add('zeig'); io.observe(el);
+  });
+  document.querySelectorAll('.feat svg :is(path, circle, rect)').forEach(function (p) { p.setAttribute('pathLength', '1'); });
+})();
 </script>
 <div id="stage-schild" style="position:fixed;left:12px;bottom:12px;z-index:9999;padding:6px 12px;border-radius:999px;background:#e8590c;color:#fff;font:600 13px/1.2 system-ui,sans-serif;box-shadow:0 2px 8px rgba(0,0,0,.25);pointer-events:none">Stage: Testumgebung</div>
 </body>
