@@ -1,13 +1,13 @@
-# Startseite: Szenen, Video und Bewegung
+# Startseite: Szenen und Bewegung
 
 Die Startseite (`index.html`) zeigt ShowCube nicht als Zeichnung, sondern in echten Situationen: Fotos von Läden und
-Lokalen, auf deren Bildschirmen die echten Player-Folien laufen. Dazu kommen ein kurzes Video im Hero und ruhige
-Bewegung beim Scrollen. Stand: 20.12.2026.
+Lokalen, auf deren Bildschirmen die echten Player-Folien laufen. Dazu kommt ruhige Bewegung im Hero und
+beim Scrollen. Stand: 21.12.2026.
 
 ## Was der Besucher sieht
 
-- **Hero:** Eine Pizzeria-Wand mit Fernseher, darunter die ShowCube-Box auf dem Regal. Im Hintergrund läuft ein
-  8-Sekunden-Video derselben Szene (die Lampe schwingt ins Bild, das Licht atmet). Auf dem Fernseher laufen die echten
+- **Hero:** Eine Pizzeria-Wand mit Fernseher, darunter die ShowCube-Box auf dem Regal. Das Foto zoomt ganz langsam
+  heran, ein warmes Licht von oben links atmet leise. Beides bewegt sich zusammen mit dem Bildschirm. Auf dem Fernseher laufen die echten
   Folien (Mittagskarte, Deal, Bewertungen, Countdown, QR-Code). Ein Handy fliegt herein, ändert einen Preis, die Box
   leuchtet kurz auf, der neue Preis steht im Fernseher. Der Bildschirm wirft einen leichten Schein auf die Wand.
 - **Laufband** mit Branchen direkt unter dem Hero.
@@ -17,19 +17,23 @@ Bewegung beim Scrollen. Stand: 20.12.2026.
 - **Bewegung:** Texte im Hero kommen nacheinander herein, Abschnitte und Karten blenden beim Scrollen von unten ein,
   die Symbole der Funktionen zeichnen sich, die Schrittnummern springen auf, Karten heben sich beim Überfahren,
   im Abschluss drehen sich Würfel in den Markenfarben. Oben im Kopf zeigt eine dünne Linie, wie weit man gescrollt hat.
-- **Bewegung reduzieren** (Einstellung im Betriebssystem): Kein Video, kein Zoom, nichts fliegt. Alles ist sofort
+- **Bewegung reduzieren** (Einstellung im Betriebssystem): Kein Zoom, kein atmendes Licht, nichts fliegt. Alles ist sofort
   sichtbar, die Folien wechseln mit ruhiger Überblendung.
 
-Foto und Video sind mit KI erzeugt, das steht unter dem Hero.
+Das Foto ist mit KI erzeugt, das steht unter dem Hero.
+
+Warum kein Video: Das KI-Video (MAGI-2) flackerte an der Wand, die Pflanze veränderte sich von Bild zu Bild und eine
+schwingende Lampe schob sich vor den Fernseher. Weil die Folien als Ebene über dem Foto liegen, sah man dadurch, dass der
+Bildschirm nur aufgelegt ist. Deshalb steht die Szene jetzt still (21.12.2026). Ein neues Video nur dann, wenn Kamera,
+Wand und Gegenstände darin wirklich ruhig bleiben und nichts vor den Bildschirm kommt.
 
 ## Wo was liegt
 
 | Datei | Inhalt |
 |---|---|
 | `assets/szenen/*.webp` | Fotos der Szenen, Bildschirm darin dunkel. `pizzeria-klein.webp` ist die Handy-Größe. |
-| `assets/szenen/pizzeria-{800,1280}.{webm,mp4}` | Hero-Video ohne Ton, Bildschirm dunkel. 800 für Handys, 1280 sonst. |
 | `startseite/demo.ts` | Hero: Folien, Handy, Preisänderung. |
-| `startseite/szenen.ts` | Branchen-Player, Schein des Bildschirms, Start des Videos. |
+| `startseite/szenen.ts` | Branchen-Player und Schein des Bildschirms. |
 | `scripts/szenen-bilder.py` | Macht aus einem KI-Foto mit grünem Bildschirm die Datei für `assets/szenen/` und nennt die Lage des Bildschirms. |
 | `index.html` | Lage jedes Bildschirms als Prozent am `.scr` der Szene, Animationen im CSS-Block „Bewegung“, Einblenden im Skript unten. |
 
@@ -46,27 +50,9 @@ Die Originale mit grünem Bildschirm liegen in den Projektdateien unter `website
    mit den Werten aus Schritt 2. Die Folien dafür stehen in `SZENEN` in `startseite/szenen.ts`.
 4. `npm run build`, `npm test`, bei sichtbaren Änderungen `npm run test:bilder`.
 
-## Video neu machen
-
-Das Video entsteht aus dem Hero-Foto als Start- und Endbild (damit es nahtlos wiederholt), mit ruhiger Kamera und
-grünem Bildschirm. Im Probe-Tarif von Higgsfield läuft dafür nur MAGI-2 (Seedance, Wan und Happy Wan sind gesperrt).
-Danach den Bildschirm dunkel färben und in beide Größen umwandeln:
-
-```sh
-for w in 1280 800; do h=$((w*3/4))
-  ffmpeg -i video.mp4 -filter_complex "color=c=0x0c0e0d:s=${w}x${h}:r=25[bg];[0:v]scale=${w}:${h},colorkey=0x00FF00:0.32:0.06[k];[bg][k]overlay=shortest=1,format=yuv420p" \
-    -c:v libx264 -preset slow -crf 25 -movflags +faststart -an assets/szenen/pizzeria-$w.mp4
-  ffmpeg -i assets/szenen/pizzeria-$w.mp4 -c:v libvpx-vp9 -b:v 0 -crf 38 -an assets/szenen/pizzeria-$w.webm
-done
-```
-
-Wichtig: Die Kamera darf sich nicht bewegen, sonst liegen die Folien nicht mehr auf dem Fernseher. Vorher ein paar
-Einzelbilder ansehen. Das Video lädt erst, wenn die Seite fertig ist, und blendet ein, sobald es läuft. Bei
-„Bewegung reduzieren“ oder Datensparmodus bleibt das Foto stehen.
-
 ## Tests
 
-`tests/startseite.spec.ts` prüft unter anderem: Der Bildschirm liegt auf dem Fernseher im Foto, das Video läuft und
-bleibt bei „Bewegung reduzieren“ stehen, Abschnitte blenden beim Scrollen ein, alle vier Branchen zeigen Fotos mit
-echten Folien, der Laptop-Rahmen ist da. Die Bildvergleiche sperren das Video und zeigen das Standbild, weil das
-Video unabhängig von der angehaltenen Uhr läuft.
+`tests/startseite.spec.ts` prüft unter anderem: Der Bildschirm liegt auf dem Fernseher im Foto und steckt in derselben
+Ebene wie Foto und Licht (kein Video, das Foto bewegt sich nicht für sich), bei „Bewegung reduzieren“ stehen Zoom und
+Licht still, Abschnitte blenden beim Scrollen ein, alle vier Branchen zeigen Fotos mit
+echten Folien, der Laptop-Rahmen ist da.

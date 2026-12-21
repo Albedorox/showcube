@@ -12,7 +12,7 @@
 // ruhigen Überblendung. Muster, Laufband und Zoom stehen still, das Handy blendet nur ein und aus.
 import { TEMPLATES } from '../shared/templates';
 import { bausteinSlide, drawLeiste, leisteH, type Baustein, type Leiste } from '../shared/bausteine';
-import { branchenStarten, filmStarten, schein } from './szenen';
+import { branchenStarten, schein } from './szenen';
 
 type Draw = (ctx: CanvasRenderingContext2D, w: number, h: number, d: any, t: number) => void;
 interface Folie { draw: Draw; dur: number; menu?: boolean; }
@@ -53,7 +53,6 @@ function start(stage: HTMLElement, scr: HTMLElement) {
   const bufA = document.createElement('canvas'), bufB = document.createElement('canvas');
   const phone = buildPhone(stage);
   const glanz = schein(stage, cv);
-  filmStarten(stage);
 
   let idx = 0, since = performance.now(), prev = -1, visible = true, raf = 0;
   const fonts = (document as any).fonts ? Promise.race([document.fonts.ready, new Promise(r => setTimeout(r, 2000))]) : Promise.resolve();
