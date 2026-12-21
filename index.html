@@ -101,12 +101,13 @@ h1 em { font-style: normal; color: var(--accent); }
 
 /* Fernseher mit wechselnden Beispielen. Die Szene ist ein Foto (assets/szenen/pizzeria.webp, mit KI erzeugt),
    der Bildschirm darin ist dunkel. Darauf liegt .scr genau auf der Bildfläche (Lage in Prozent des Fotos).
-   Darüber läuft ein kurzes Video derselben Szene (assets/szenen/pizzeria-*.mp4/webm).
+   Bewegt wird nur, was zum Fernseher passt: langsamer Zoom über alles und ruhig atmendes Licht. Kein Video, denn bei
+   einem KI-Video wackelt die Wand leicht, die Folien darüber aber nicht, und der Bildschirm sähe aufgeklebt aus.
    Mit JavaScript zeichnet release/startseite-demo.js die echten Player-Folien hinein (Quelle startseite/demo.ts).
    Ein Handy mit dem Panel fliegt für die Preisänderung herein, die Box auf dem Regal leuchtet beim Veröffentlichen kurz auf.
    Ohne JavaScript laufen die CSS-Folien. */
 .stage { position: relative; container-type: inline-size; }
-/* Die Maske schneidet auch Video und gezoomte Ebenen sauber an den runden Ecken ab (overflow allein reicht in Chrome nicht). */
+/* Die Maske schneidet auch gezoomte Ebenen sauber an den runden Ecken ab (overflow allein reicht in Chrome nicht). */
 .szene { position: relative; border-radius: 22px; overflow: hidden; background: #d9d2c5; isolation: isolate; -webkit-mask-image: linear-gradient(#000, #000); mask-image: linear-gradient(#000, #000); }
 .stage { border-radius: 22px; box-shadow: 0 40px 80px -34px rgba(20,24,26,.55), 0 0 0 1px rgba(20,24,26,.06); }
 .szene .zoom { position: absolute; inset: 0; transform-origin: 50% 32%; }
@@ -116,10 +117,11 @@ h1 em { font-style: normal; color: var(--accent); }
 .szene .foto { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .scr { position: absolute; overflow: hidden; background: #0c0e0d; container-type: inline-size; border-radius: 2px; }
 .stage .scr { left: 11.9%; top: 5.97%; width: 77.45%; height: 57.02%; }
-/* Video der Szene (mit KI erzeugt, MAGI-2): ruhige Kamera, die Lampe schwingt ins Bild, das Licht atmet.
-   Es liegt über dem Foto und blendet erst ein, wenn es wirklich läuft. Bei „Bewegung reduzieren“ bleibt das Foto stehen. */
-.szene .film { opacity: 0; transition: opacity 1.2s; }
-.szene .film.laeuft { opacity: 1; }
+/* Licht der Szene atmet ruhig: ein warmer Schein links oben wird langsam stärker und schwächer. Liegt unter dem Bildschirm. */
+.szene .licht { position: absolute; inset: 0; pointer-events: none; mix-blend-mode: soft-light;
+  background: radial-gradient(70% 60% at 8% 0%, rgba(255,186,110,.55), rgba(255,186,110,0) 70%); opacity: .55; }
+.stage.an .szene .licht { animation: licht 9s ease-in-out infinite; }
+@keyframes licht { 50% { opacity: 1; } }
 /* Schein des Bildschirms auf der Wand. */
 .szene canvas.schein { position: absolute; left: 2%; top: -8%; width: 96%; height: 84%; filter: blur(34px) saturate(1.4); mix-blend-mode: screen; opacity: .5; pointer-events: none; }
 .szene .led { position: absolute; left: 87%; top: 81.6%; width: 2.4%; aspect-ratio: 1; border-radius: 30%; transform: translate(-50%, -50%); pointer-events: none; opacity: 0; }
@@ -185,7 +187,7 @@ h1 em { font-style: normal; color: var(--accent); }
 @media (prefers-reduced-motion: reduce) { .pscr li, .pbtn, .ptoast, .scr canvas.live { transition: none; } .phone[data-st="type"] li.hit b::after { animation: none; }
   .stage .phone, .stage .phone[data-st="off"], .stage .phone:not([data-st]), .stage .phone:not([data-st="off"]) { transform: none; transition: opacity .4s; } }
 @media (prefers-reduced-motion: reduce) { .bar .run span { animation: none; padding-left: 0; } .sl { animation: none; } .sl:first-child { opacity: 1; }
-  .stage.an .szene .zoom { animation: none; } .szene .film { display: none; } }
+  .stage.an .szene .zoom, .stage.an .szene .licht { animation: none; } }
 
 /* Abschnitte */
 section { padding: 72px 0; }
@@ -394,12 +396,7 @@ h1 em { background: linear-gradient(90deg, var(--accent), var(--mint), var(--acc
       <div class="szene">
         <div class="zoom">
           <img class="foto" src="assets/szenen/pizzeria.webp" srcset="assets/szenen/pizzeria-klein.webp 800w, assets/szenen/pizzeria.webp 1600w" sizes="(max-width: 980px) 100vw, 540px" width="1600" height="1200" fetchpriority="high" alt="">
-          <video class="foto film" muted loop playsinline preload="none" aria-hidden="true" disablepictureinpicture>
-            <source src="assets/szenen/pizzeria-800.webm" type="video/webm" media="(max-width: 700px)">
-            <source src="assets/szenen/pizzeria-800.mp4" type="video/mp4" media="(max-width: 700px)">
-            <source src="assets/szenen/pizzeria-1280.webm" type="video/webm">
-            <source src="assets/szenen/pizzeria-1280.mp4" type="video/mp4">
-          </video>
+          <span class="licht"></span>
           <canvas class="schein" aria-hidden="true"></canvas>
           <div class="scr">
             <div class="sl s-gastro">
@@ -434,7 +431,7 @@ h1 em { background: linear-gradient(90deg, var(--accent), var(--mint), var(--acc
         </div>
       </div>
     </div>
-      <span class="cap">Beispielinhalte, so wie sie auf dem Fernseher laufen. Foto und Video sind mit KI erzeugt.</span>
+      <span class="cap">Beispielinhalte, so wie sie auf dem Fernseher laufen. Das Foto ist mit KI erzeugt.</span>
     </div>
   </div>
 </div>
