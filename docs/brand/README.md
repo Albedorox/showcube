@@ -173,7 +173,8 @@ Ersatz, falls die Schrift fehlt (Office, Mail): Segoe UI, sonst Arial.
 - **Warm und nahbar:** Tageslicht, echte Läden, keine Stockfotos von Anzugträgern im Großraumbüro.
 - **Geräte:** Fernseher mit schmalem schwarzen Rand, Handy mit dünnem Rahmen, unverzerrt.
 - **KI-Fotos und -Videos** sind erlaubt, wenn sie so gekennzeichnet sind („mit KI erzeugt“). Der Bildschirm wird grün
-  erzeugt und bekommt auf der Website die echten Folien, siehe [docs/startseite.md](../startseite.md).
+  erzeugt und bekommt auf der Website die echten Folien, siehe [docs/startseite.md](../startseite.md). Ein Video nur,
+  wenn Kamera und Raum ganz ruhig bleiben und nichts vor den Bildschirm kommt, sonst sieht man, dass er aufgelegt ist.
 - **Beispielbetriebe** dürfen Fantasienamen tragen („Pizzeria Da Marco“), aber keine echten Marken.
 
 ## 7. Sprache (Tone of Voice)

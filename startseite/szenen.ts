@@ -89,14 +89,3 @@ export function schein(stage: HTMLElement, quelle: HTMLCanvasElement) {
   };
 }
 
-// Video der Hero-Szene: erst laden und starten, wenn die Seite steht und keine reduzierte Bewegung gewünscht ist.
-// Ein Datensparmodus (Save-Data) lässt das Foto stehen. Das Video blendet ein, sobald es wirklich spielt.
-export function filmStarten(stage: HTMLElement) {
-  const v = stage.querySelector('video.film') as HTMLVideoElement | null;
-  if (!v) return;
-  const still = matchMedia('(prefers-reduced-motion: reduce)'), sparen = (navigator as any).connection?.saveData;
-  v.addEventListener('playing', () => v.classList.add('laeuft'));
-  const los = () => { if (still.matches || sparen) { v.pause(); v.classList.remove('laeuft'); return; } v.preload = 'auto'; v.play().catch(() => {}); };
-  still.addEventListener?.('change', los);
-  if (document.readyState === 'complete') setTimeout(los, 300); else addEventListener('load', () => setTimeout(los, 300), { once: true });
-}
