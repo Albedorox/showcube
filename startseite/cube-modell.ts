@@ -7,8 +7,8 @@
 // Achsen: x nach rechts, y nach oben, z nach vorn, alles in Millimetern, Nullpunkt in der Mitte des Würfels.
 // In der Konstruktion zeigt y nach hinten und z nach oben, der Boden liegt dort bei 0.
 import {
-  BoxGeometry, BufferGeometry, CircleGeometry, CylinderGeometry, ExtrudeGeometry, Float32BufferAttribute, Group, Matrix4, Mesh,
-  MeshPhysicalMaterial, MeshStandardMaterial, Path, Shape, ShapeGeometry, Vector3, type Material,
+  AdditiveBlending, BoxGeometry, BufferGeometry, CanvasTexture, CylinderGeometry, ExtrudeGeometry, Float32BufferAttribute, Group, Matrix4, Mesh,
+  MeshBasicMaterial, MeshPhysicalMaterial, MeshStandardMaterial, Path, PlaneGeometry, Shape, ShapeGeometry, SRGBColorSpace, Vector3, type Material,
 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { MASSE } from './cube-masse';
@@ -100,10 +100,12 @@ function rueckwand() {
 export interface CubeModell {
   /** Alles zusammen, Mitte im Nullpunkt. */
   gruppe: Group;
-  /** Vorderteil mit Logo, Platine, Rückwand: lassen sich für die Explosionsansicht einzeln verschieben. */
+  /** Vorderteil mit Logo, Chip-Platte, Rückwand: lassen sich für die Explosionsansicht einzeln verschieben. */
   vorn: Group; platine: Group; hinten: Mesh;
   /** Leuchtendes Innenquadrat des Logos. */
   licht: MeshStandardMaterial;
+  /** Verlauf der Leiterbahnen auf der Platte und ihr leuchtendes Bild. */
+  wege: Vector3[][]; spuren: MeshBasicMaterial;
 }
 
 export function cubeModell(): CubeModell {
@@ -118,35 +120,64 @@ export function cubeModell(): CubeModell {
 
   const hinten = netz(rueckwand(), new MeshStandardMaterial({ color: '#232b29', roughness: .62 }), gruppe);
 
-  // Kleiner Rechner. Platine, Anschlussblock und Kühler haben die Maße der Platzhalter aus der Konstruktion.
+  // Innenleben: bewusst abstrakt, ein leuchtender Chip mit Leiterbahnen statt der echten Platine. Man soll nicht erkennen,
+  // welcher Rechner im Prototyp steckt. Nur Außenmaß und Lage der Platte kommen aus der Konstruktion.
   const { b, h, dicke, y, z } = MASSE.platine, vz = -y + dicke / 2, my = hoch(z), uk = my - h / 2;
-  const gruen = new MeshStandardMaterial({ color: '#1c7a45', roughness: .55 });
-  const metall = new MeshStandardMaterial({ color: '#c9d0ce', roughness: .3, metalness: .9 });
-  const schwarz = new MeshStandardMaterial({ color: '#15191a', roughness: .5 });
-  const gold = new MeshStandardMaterial({ color: '#e0b04a', roughness: .3, metalness: .9 });
-  const blau = new MeshStandardMaterial({ color: '#2a6fd0', roughness: .5 });
-  netz(quader(b, h, dicke, 0, my, -y), gruen, platine);
-  const k = MASSE.kuehler, kz = vz + k.t, ky = hoch(k.z);
-  netz(vereint([
-    quader(k.b, k.h, 2.4, k.x, ky, vz + 1.2),
-    ...Array.from({ length: 11 }, (_, i) => quader(1.3, k.h, k.t - 2.4, k.x - k.b / 2 + .65 + i * (k.b - 1.3) / 10, ky, vz + 2.4 + (k.t - 2.4) / 2)),
-    // Netzwerk- und USB-Buchsen: Gehäuse aus Blech, die Öffnungen zeigen nach rechts.
-    quader(21, 15.5, 13.5, 33.2, my - 17.8, vz + 6.75), quader(17.5, 14.8, 16, 35.7, my + 1, vz + 8), quader(17.5, 14.8, 16, 35.7, my + 18.6, vz + 8),
-    // USB-C und zweimal Micro-HDMI an der Unterkante.
-    quader(9, 7.4, 3.2, MASSE.usbC, uk + 2.9, vz + 1.6), quader(6.6, 7.4, 3, MASSE.hdmi[0], uk + 2.9, vz + 1.5), quader(6.6, 7.4, 3, MASSE.hdmi[1], uk + 2.9, vz + 1.5),
-  ]), metall, platine);
-  netz(vereint([
-    new CylinderGeometry(12.5, 12.5, .8, 40).rotateX(Math.PI / 2).translate(k.x, ky, kz + .1),
-    quader(50.8, 5, 2.6, -13.5, my + h / 2 - 3.4, vz + 1.3), quader(9, 9, 1.4, 14.5, my - 12, vz + .7), quader(6, 6, 1.2, -36, my - 4, vz + .6), quader(5, 4, 1.2, 8, my - 20, vz + .6),
-    quader(.6, 11, 9.5, 43.75, my - 17.8, vz + 6.6), ...[1, 18.6].flatMap(o => [4.4, 11.6].map(t => quader(.6, 12.6, 5.4, 44.2, my + o, vz + t))),
-  ]), schwarz, platine);
-  netz(vereint(Array.from({ length: 5 }, (_, i) => new BoxGeometry(1.6, 10, .5).translate(0, 5.6, 0).rotateZ(i / 5 * Math.PI * 2).translate(k.x, ky, kz + .75))
-    .concat([new CircleGeometry(4, 28).translate(k.x, ky, kz + 1.05) as any])), new MeshStandardMaterial({ color: '#4a5553', roughness: .5 }), platine);
-  netz(vereint(Array.from({ length: 40 }, (_, i) => quader(.65, .65, 8.4, -37.6 + (i % 20) * 2.54, my + h / 2 - 4.6 + (i < 20 ? 0 : 2.54), vz + 4.2))), gold, platine);
-  netz(vereint([1, 18.6].flatMap(o => [4.4, 11.6].map(t => quader(.7, 11, 1.6, 44.4, my + o, vz + t)))), blau, platine);
+  const graphit = new MeshPhysicalMaterial({ color: '#0c2b26', roughness: .38, clearcoat: .6, clearcoatRoughness: .25 });
+  const dunkel = new MeshPhysicalMaterial({ color: '#1d4a41', roughness: .3, metalness: .5, clearcoat: .5 });
+  const glut = new MeshStandardMaterial({ color: '#0d3d34', emissive: '#5ff0d2', emissiveIntensity: .6, roughness: .4 });
+  const kachel = (kb: number, kh: number, kt: number, x: number, ky: number, kz: number, r = 2.4) =>
+    new ExtrudeGeometry(rundesRechteck(kb - 1, kh - 1, r), { depth: kt - .5, bevelSize: .5, bevelThickness: .5, bevelSegments: 3, curveSegments: 8 }).translate(x, ky, kz);
+  netz(new ExtrudeGeometry(rundesRechteck(b, h, 6), { depth: dicke, bevelEnabled: false, curveSegments: 10 }).translate(0, my, vz - dicke), graphit, platine);
+  // Leuchtende Kante rund um die Platte.
+  const rand = rundesRechteck(b + 1.2, h + 1.2, 6.6); rand.holes.push(rundesRechteck(b, h, 6));
+  netz(new ExtrudeGeometry(rand, { depth: .7, bevelEnabled: false, curveSegments: 10 }).translate(0, my, vz - 1.1), glut, platine).castShadow = false;
+  const bahnen = leiterbahnen(b, h);
+  const spuren = new MeshBasicMaterial({ map: spurenBild(bahnen, b, h), transparent: true, depthWrite: false, blending: AdditiveBlending, toneMapped: false });
+  netz(new PlaneGeometry(b, h).translate(0, my, vz + .12), spuren, platine).castShadow = false;
+  // Der Chip: zwei Stufen, darauf das Quadrat aus dem Logo.
+  netz(vereint([kachel(CHIP, CHIP, 3, 0, my, vz, 4), ...[[-31, 16], [-31, -16], [31, 16], [31, -16]].map(([x, d]) => kachel(10, 10, 2.2, x, my + d, vz))]), dunkel, platine);
+  netz(kachel(CHIP - 7, CHIP - 7, 2.6, 0, my, vz + 3, 3.4), graphit, platine);
+  const kern = netz(new ShapeGeometry(rundesRechteck(9.5, 9.5, 2.7), 12).translate(0, my, vz + 5.75), new MeshStandardMaterial({ color: '#dffff7', emissive: '#7dffe2', emissiveIntensity: 1.2 }), platine); kern.castShadow = false;
+  const saum = rundesRechteck(CHIP - 9, CHIP - 9, 3); saum.holes.push(rundesRechteck(CHIP - 9.8, CHIP - 9.8, 2.6));
+  netz(new ShapeGeometry(saum, 12).translate(0, my, vz + 5.7), glut, platine).castShadow = false;
+  // Buchsen für die beiden Kabel an der Unterkante.
+  netz(vereint([kachel(10, 7, 3.4, MASSE.usbC, uk + 3, vz, 1.2), kachel(8, 7, 3.4, MASSE.hdmi[0], uk + 3, vz, 1.2)]), dunkel, platine);
+  // Seitlicher Ausschnitt: glatte Blende mit Lichtlinie statt sichtbarer Anschlüsse. Sie gehört zum Vorderteil.
+  const u = MASSE.usbLan;
+  netz(quader(1.2, u.h + 2, u.t + 2, H - wand - .7, hoch(u.z), -u.y), graphit, vorn);
+  netz(quader(.4, u.h - 16, 1.1, H - wand, hoch(u.z), -u.y), glut, vorn).castShadow = false;
 
   gruppe.add(vorn, platine);
-  return { gruppe, vorn, platine, hinten, licht };
+  // Leiterbahnen in den Achsen des Würfels, für die Lichtpunkte in cube.ts.
+  const wege = bahnen.map(w => w.map(([x, yy]) => new Vector3(x, my + yy, vz + 1)));
+  return { gruppe, vorn, platine, hinten, licht, wege, spuren };
+}
+
+const CHIP = 27;
+/** Leiterbahnen vom Chip nach außen: gerade, ein Knick von 45 Grad, wieder gerade. Nullpunkt ist die Mitte der Platte. */
+function leiterbahnen(b: number, h: number) {
+  const wege: [number, number][][] = [], k = CHIP / 2;
+  for (const seite of [-1, 1]) {
+    for (let i = -4; i <= 4; i++) {
+      const y0 = i * 2.6, dy = i * 2.3, x1 = k + 2.5 + (4 - Math.abs(i)) * 1.1, x2 = x1 + Math.abs(dy);
+      wege.push([[seite * k, y0], [seite * x1, y0], [seite * x2, y0 + dy], [seite * (b / 2 - 4 - (i % 2 ? 4 : 0)), y0 + dy]]);
+    }
+    for (let i = -4; i <= 4; i++) {
+      const x0 = i * 2.6, dx = i * 1.1, y1 = k + 1.5 + (4 - Math.abs(i)) * .5;
+      wege.push([[x0, seite * k], [x0, seite * y1], [x0 + dx, seite * (y1 + Math.abs(dx))], [x0 + dx, seite * (h / 2 - 3 - (i % 2 ? 2.5 : 0))]]);
+    }
+  }
+  return wege;
+}
+function spurenBild(wege: [number, number][][], b: number, h: number) {
+  const m = 16, c = document.createElement('canvas'); c.width = b * m; c.height = h * m; const k = c.getContext('2d');
+  k.translate(c.width / 2, c.height / 2); k.scale(m, -m); k.lineJoin = k.lineCap = 'round';
+  for (const [breite, farbe] of [[1.5, 'rgba(70,201,176,.16)'], [.42, 'rgba(110,235,210,.85)']] as [number, string][]) {
+    k.lineWidth = breite; k.strokeStyle = farbe;
+    for (const w of wege) { const [ex, ey] = w[w.length - 1]; k.beginPath(); w.forEach(([x, y], i) => i ? k.lineTo(x, y) : k.moveTo(x, y)); k.stroke(); k.beginPath(); k.arc(ex, ey, .8, 0, Math.PI * 2); k.stroke(); }
+  }
+  const t = new CanvasTexture(c); t.colorSpace = SRGBColorSpace; t.anisotropy = 8; return t;
 }
 
 /** Stecker: steht aufrecht, die Spitze zeigt nach oben. Nullpunkt = Unterkante der Buchse. */
