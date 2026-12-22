@@ -19,6 +19,7 @@ import { beispielDaten, LEISTE, WETTER } from './beispiel';
 import { MASSE } from './cube-masse';
 import { cubeModell, rundesRechteck, stecker } from './cube-modell';
 
+const KOPF = 64;   // Höhe der mitlaufenden Kopfzeile in px, darunter darf nichts verschwinden
 const BODEN = -MASSE.S / 2;
 const { clamp, lerp, degToRad } = MathUtils;
 const weich = (a: number, b: number, x: number) => { const k = clamp((x - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); };
@@ -104,7 +105,7 @@ function starten(el: HTMLElement) {
   }
   /** Freier Teil der Bühne neben (Rechner) oder über (Handy hochkant) dem Text: Mitte und Größe als Anteil. */
   const hochkant = matchMedia('(max-width: 980px) and (orientation: portrait)');
-  const feld = () => hochkant.matches ? { x: .5, y: .45, b: .94, h: .44 } : { x: .69, y: .53, b: .56, h: .78 };
+  const feld = () => hochkant.matches ? { x: .5, y: .45, b: .94, h: .44 } : { x: .69, y: .5 + KOPF / 2 / cv.clientHeight, b: .56, h: .85 * (1 - KOPF / cv.clientHeight) };
 
   // ---------- Scrollen, Ziehen, Zeichnen ----------
   let ziel = -1, u = NaN, vorher = 0, raf = 0, sichtbar = false, neu = true, tot = false, zieht = -1, xAlt = 0, schritt = -1;
