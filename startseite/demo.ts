@@ -11,7 +11,8 @@
 // Bewegung reduzieren (Betriebssystem-Einstellung): Die Folien wechseln trotzdem, aber nur mit einer
 // ruhigen Überblendung. Muster, Laufband und Zoom stehen still, das Handy blendet nur ein und aus.
 import { TEMPLATES } from '../shared/templates';
-import { bausteinSlide, drawLeiste, leisteH, type Baustein, type Leiste } from '../shared/bausteine';
+import { bausteinSlide, drawLeiste, leisteH, type Baustein } from '../shared/bausteine';
+import { beispielDaten, FARBEN, LEISTE, WETTER } from './beispiel';
 import { branchenStarten, schein } from './szenen';
 
 type Draw = (ctx: CanvasRenderingContext2D, w: number, h: number, d: any, t: number) => void;
@@ -19,10 +20,7 @@ interface Folie { draw: Draw; dur: number; menu?: boolean; }
 
 const T = TEMPLATES.gastro;
 const ALT = '8,90 €', NEU = '7,90 €';
-const items = () => T.items.split('\n').map(l => l.split('|').map(s => s.trim()));
-// ShowCube-Farben als Marke: Grün als Hauptfarbe, Gold als Zweitfarbe, das tiefe Grün der Startseite als Hintergrund.
-const FARBEN = { primaer: '#2bb596', zweit: '#f2b441', dunkel: '#0f2a25', hell: '#f6f5f1' };
-const d: any = { name: T.name, accent: FARBEN.primaer, hours: 'Mo bis Sa, 11:30 bis 23 Uhr', items: items(), logo: null, marke: { farben: FARBEN, vorlagen: [] } };
+const d = beispielDaten();
 const salame = d.items.findIndex(r => r[0] === 'Salame');
 
 const bs = (kind: Baustein['kind'], f: Record<string, string>): Draw => bausteinSlide({ id: kind, kind, on: true, when: 'always' as any, f } as Baustein) as Draw;
@@ -35,8 +33,6 @@ const FOLIEN: Folie[] = [
   { draw: bs('countdown', { kicker: 'Nur diese Woche', title: 'Familien-Pizza', big: '−20 %', until: inTwoDays() }), dur: 7 },
   { draw: bs('qr', { title: 'Die ganze Karte aufs Handy', text: 'Einfach mit der Kamera scannen. Auch zum Bestellen und Mitnehmen.', url: 'https://showcube.de/' }), dur: 7 },
 ];
-const LEISTE: Leiste = { on: true, ticker: 'Heute frisch: Kürbis-Pizza mit Salbei   •   Jeden Mittwoch Pasta-Abend   •   Auch zum Mitnehmen', clock: true, weather: true, place: '' };
-const WX = { temp: 9, code: 2, at: 0 };
 const FADE = .9;
 
 const stage = document.querySelector('.stage') as HTMLElement | null;
@@ -95,7 +91,7 @@ function start(stage: HTMLElement, scr: HTMLElement) {
     if (!still.matches && p < 1) { const s = 1.04 - .04 * e; ctx.translate(w / 2, sh / 2); ctx.scale(s, s); ctx.translate(-w / 2, -sh / 2); }
     ctx.beginPath(); ctx.rect(0, 0, w, sh); ctx.clip();
     ctx.drawImage(bufA, 0, 0, w, sh, 0, 0, w, sh); ctx.restore();
-    drawLeiste(ctx, sh, w, lh, LEISTE, d, still.matches ? 0 : now / 1000, WX);
+    drawLeiste(ctx, sh, w, lh, LEISTE, d, still.matches ? 0 : now / 1000, WETTER);
     glanz(now);
     raf = requestAnimationFrame(frame);
   }

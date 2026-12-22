@@ -2,7 +2,7 @@
 
 Die Startseite (`index.html`) zeigt ShowCube nicht als Zeichnung, sondern in echten Situationen: Fotos von Läden und
 Lokalen, auf deren Bildschirmen die echten Player-Folien laufen. Dazu kommt ruhige Bewegung im Hero und
-beim Scrollen. Stand: 21.12.2026.
+beim Scrollen. Stand: 22.12.2026.
 
 ## Was der Besucher sieht
 
@@ -11,6 +11,14 @@ beim Scrollen. Stand: 21.12.2026.
   Folien (Mittagskarte, Deal, Bewertungen, Countdown, QR-Code). Ein Handy fliegt herein, ändert einen Preis, die Box
   leuchtet kurz auf, der neue Preis steht im Fernseher. Der Bildschirm wirft einen leichten Schein auf die Wand.
 - **Laufband** mit Branchen direkt unter dem Hero.
+- **Die Box in 3D** („Das ist ShowCube“): Der Abschnitt bleibt beim Scrollen stehen und der Würfel bewegt sich mit.
+  1. Er dreht sich herein, Maßlinien zeigen 9,6 cm und 4 cm.
+  2. Er geht auf: Gehäuse, Rechner und Rückwand schweben auseinander.
+  3. Er dreht sich um, Strom und HDMI stecken sich ein, die Buchsen blitzen auf, innen geht das Licht an.
+  4. Er dreht sich nach vorn, die Kamera fährt zurück, der Würfel steht auf dem Regal unter einem Fernseher. Der geht an
+     und zeigt echte Player-Folien, Lichtpunkte laufen durch die Kabel.
+
+  Zurückscrollen spult zurück. Mit Maus oder Finger lässt sich der Würfel drehen.
 - **Für wen:** Jede der vier Branchen-Karten hat ein Foto (Imbiss, Modeladen-Schaufenster mit Hochformat-Bildschirm,
   Makler-Schaufenster, Wartezimmer). Auf jedem Bildschirm läuft ein kleiner Player mit Folien der passenden Vorlage.
 - **Steuerung per Handy:** Der Panel-Screenshot steckt in einem Laptop-Rahmen, das Handy gleitet beim Hineinscrollen dazu.
@@ -18,7 +26,7 @@ beim Scrollen. Stand: 21.12.2026.
   die Symbole der Funktionen zeichnen sich, die Schrittnummern springen auf, Karten heben sich beim Überfahren,
   im Abschluss drehen sich Würfel in den Markenfarben. Oben im Kopf zeigt eine dünne Linie, wie weit man gescrollt hat.
 - **Bewegung reduzieren** (Einstellung im Betriebssystem): Kein Zoom, kein atmendes Licht, nichts fliegt. Alles ist sofort
-  sichtbar, die Folien wechseln mit ruhiger Überblendung.
+  sichtbar, die Folien wechseln mit ruhiger Überblendung. Statt 3D stehen dort vier Bilder mit denselben Texten.
 
 Das Foto ist mit KI erzeugt, das steht unter dem Hero.
 
@@ -34,10 +42,28 @@ Wand und Gegenstände darin wirklich ruhig bleiben und nichts vor den Bildschirm
 | `assets/szenen/*.webp` | Fotos der Szenen, Bildschirm darin dunkel. `pizzeria-klein.webp` ist die Handy-Größe. |
 | `startseite/demo.ts` | Hero: Folien, Handy, Preisänderung. |
 | `startseite/szenen.ts` | Branchen-Player und Schein des Bildschirms. |
+| `startseite/cube.ts` | 3D-Abschnitt: Drehbuch (was wann passiert), Kamera, Kabel, Fernseher. |
+| `startseite/cube-modell.ts`, `cube-masse.ts` | Der Würfel als 3D-Modell, gebaut aus den Maßen der Gehäuse-Konstruktion. |
+| `startseite/beispiel.ts` | Beispiel-Pizzeria, die auf beiden Fernsehern läuft (Hero und 3D). |
+| `assets/cube/*.webp`, `scripts/cube-bilder.mjs` | Bilder für die Fassung ohne 3D und das Skript, das sie aufnimmt. |
 | `scripts/szenen-bilder.py` | Macht aus einem KI-Foto mit grünem Bildschirm die Datei für `assets/szenen/` und nennt die Lage des Bildschirms. |
 | `index.html` | Lage jedes Bildschirms als Prozent am `.scr` der Szene, Animationen im CSS-Block „Bewegung“, Einblenden im Skript unten. |
 
 Die Originale mit grünem Bildschirm liegen in den Projektdateien unter `website-szenen/`.
+
+## Den 3D-Würfel ändern
+
+- **Das Gehäuse hat sich geändert:** Maße in `startseite/cube-masse.ts` anpassen. Ein Test vergleicht sie mit
+  `hardware/gehaeuse/ShowCube-Gehaeuse.script.json` und schlägt an, wenn beides auseinanderläuft.
+- **Der Ablauf soll anders sein:** Oben in `startseite/cube.ts` steht das Drehbuch als Tabelle aus Stelle und Wert
+  (Drehung, Kamerahöhe, Bildausschnitt, Aufgehen, Stecker). Jedem der vier Schritte gehört eine Einheit: 0 bis 1 ist Schritt 1.
+- **Danach** `npm run build` und `node scripts/cube-bilder.mjs`, damit auch die vier Bilder den neuen Stand zeigen.
+
+Technik: Three.js, rund 160 KB komprimiert (`release/startseite-cube.js`). Das Skript lädt erst, wenn jemand scrollt, und
+zeichnet nur, solange der Abschnitt zu sehen ist. Startet der Browser kein WebGL, erscheinen die vier Bilder.
+
+Zwei Dinge sind schöner als der Prototyp: Das Gehäuse ist grün, und das Quadrat vorn leuchtet. In der Konstruktion ist
+die Front noch glatt und ohne Licht. Deshalb steht unter dem Abschnitt, dass sich Farbe und Details noch ändern können.
 
 ## Eine Szene neu machen oder dazunehmen
 
@@ -55,4 +81,6 @@ Die Originale mit grünem Bildschirm liegen in den Projektdateien unter `website
 `tests/startseite.spec.ts` prüft unter anderem: Der Bildschirm liegt auf dem Fernseher im Foto und steckt in derselben
 Ebene wie Foto und Licht (kein Video, das Foto bewegt sich nicht für sich), bei „Bewegung reduzieren“ stehen Zoom und
 Licht still, Abschnitte blenden beim Scrollen ein, alle vier Branchen zeigen Fotos mit
-echten Folien, der Laptop-Rahmen ist da.
+echten Folien, der Laptop-Rahmen ist da. Zum 3D-Würfel: Beim Scrollen kommt Schritt für Schritt der richtige Text (Rechner
+und Handy), das Skript lädt erst beim Scrollen, er lässt sich drehen, ohne WebGL und bei „Bewegung reduzieren“ stehen
+dort die vier Bilder, die Maße passen zur Gehäuse-Konstruktion.
