@@ -13,7 +13,8 @@ beim Scrollen. Stand: 22.12.2026.
 - **Laufband** mit Branchen direkt unter dem Hero.
 - **Die Box in 3D** („Das ist ShowCube“): Der Abschnitt bleibt beim Scrollen stehen und der Würfel bewegt sich mit.
   1. Er dreht sich herein, Maßlinien zeigen 9,6 cm und 4 cm.
-  2. Er geht auf: Gehäuse, Rechner und Rückwand schweben auseinander.
+  2. Er geht auf: Gehäuse, ein leuchtender Chip mit Leiterbahnen und die Rückwand schweben auseinander. Der Chip ist
+     bewusst abstrakt gezeichnet, man soll nicht erkennen, welcher Rechner im Prototyp steckt (Wunsch von Black, 22.12.2026).
   3. Er dreht sich um, Strom und HDMI stecken sich ein, die Buchsen blitzen auf, innen geht das Licht an.
   4. Er dreht sich nach vorn, die Kamera fährt zurück, der Würfel steht auf dem Regal unter einem Fernseher. Der geht an
      und zeigt echte Player-Folien, Lichtpunkte laufen durch die Kabel.
@@ -62,7 +63,8 @@ Die Originale mit grünem Bildschirm liegen in den Projektdateien unter `website
 Technik: Three.js, rund 160 KB komprimiert (`release/startseite-cube.js`). Das Skript lädt erst, wenn jemand scrollt, und
 zeichnet nur, solange der Abschnitt zu sehen ist. Startet der Browser kein WebGL, erscheinen die vier Bilder.
 
-Zwei Dinge sind schöner als der Prototyp: Das Gehäuse ist grün, und das Quadrat vorn leuchtet. In der Konstruktion ist
+Drei Dinge sind schöner als der Prototyp: Das Gehäuse ist grün, das Quadrat vorn leuchtet, und innen sitzt ein
+abstrakter Chip statt der echten Platine, auch die Anschlüsse an der Seite sind nur eine glatte Blende. In der Konstruktion ist
 die Front noch glatt und ohne Licht. Deshalb steht unter dem Abschnitt, dass sich Farbe und Details noch ändern können.
 
 ## Eine Szene neu machen oder dazunehmen

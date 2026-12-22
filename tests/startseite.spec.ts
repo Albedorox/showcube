@@ -251,10 +251,9 @@ test.describe('Startseite', () => {
     const muster = (n: string) => { const p = teil(n).pattern; return { anzahl: +p.count1, abstand: +p.spacing1 }; };
     expect(MASSE.luefterOben).toEqual({ x: oben.mitte[0], y: oben.mitte[1], b: oben.b, t: oben.t, ...muster('Luefter oben Muster') });
     expect(MASSE.luefterHinten).toEqual({ x: hinten.mitte[0], z: hinten.mitte[2], b: hinten.b, h: hinten.h, ...muster('Luefter hinten Muster') });
-    const wand = quader('Rueckwand Platte'), pi = quader('Pi5 Platine'), kuehler = quader('Pi5 Kuehler');
+    const wand = quader('Rueckwand Platte'), pi = quader('Pi5 Platine');
     expect(MASSE.rueckwand).toEqual({ b: wand.b, h: wand.h, unten: wand.mitte[2] - wand.h / 2, dicke: wand.t });
     expect(MASSE.platine).toEqual({ b: pi.b, h: pi.h, dicke: pi.t, y: pi.mitte[1], z: pi.mitte[2] });
-    expect(MASSE.kuehler).toEqual({ b: kuehler.b, h: kuehler.h, t: kuehler.t, x: kuehler.mitte[0], z: kuehler.mitte[2] });
   });
 
   test('Bildvergleich Box ohne 3D (Desktop)', async ({ page }) => {

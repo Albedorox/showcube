@@ -1,7 +1,7 @@
 // ShowCube in 3D auf der Startseite (index.html, Abschnitt „Die Box“).
 //
 // Der Abschnitt ist mehrere Bildschirme hoch, die Bühne darin bleibt beim Scrollen stehen. Wie weit man gescrollt hat,
-// bestimmt, was der Würfel tut: hereindrehen, aufgehen und den kleinen Rechner zeigen, sich umdrehen und zwei Kabel
+// bestimmt, was der Würfel tut: hereindrehen, aufgehen und den Chip im Inneren zeigen, sich umdrehen und zwei Kabel
 // bekommen, dann neben dem Fernseher stehen, der angeht. Rückwärts scrollen spult zurück.
 // Auf dem Fernseher laufen echte Player-Folien, wie im Hero.
 //
@@ -33,13 +33,13 @@ function auf(spur: Spur, u: number) {
 
 // ---------- Drehbuch ----------
 // u läuft mit dem Scrollen: von -1 bis 0 kommt der Abschnitt ins Bild, danach gehört jedem der vier Schritte eine Einheit.
-const DREHUNG: Spur = [[-1, -190], [0, -34], [.7, -26], [1.3, -52], [1.7, -56], [2.25, -204], [2.95, -212], [3.4, -382], [4, -386]];
+const DREHUNG: Spur = [[-1, -190], [0, -34], [.7, -26], [1.3, -37], [1.7, -41], [2.25, -204], [2.95, -212], [3.4, -382], [4, -386]];
 const HOEHE: Spur = [[-1, 26], [0, 13], [1, 15], [1.5, 17], [2.3, 13], [2.9, 11], [3.35, 3], [4, 3]];           // Kamera über dem Würfel, in Grad
-const BREITE: Spur = [[0, 175], [.9, 175], [1.35, 250], [1.7, 250], [2.2, 205], [2.9, 205], [3.35, 830], [4, 800]];    // So viel muss ins Bild passen, in mm
+const BREITE: Spur = [[0, 175], [.9, 175], [1.35, 256], [1.7, 256], [2.2, 205], [2.9, 205], [3.35, 830], [4, 800]];    // So viel muss ins Bild passen, in mm
 const HOCH: Spur = [[0, 165], [.9, 165], [1.35, 185], [1.7, 185], [2.2, 175], [2.9, 175], [3.35, 650], [4, 600]];
-const BLICK_X: Spur = [[1, 0], [1.35, -22], [1.7, -22], [2.1, 0], [2.95, 0], [3.35, -190]];
+const BLICK_X: Spur = [[1, 0], [1.35, -17], [1.7, -17], [2.1, 0], [2.95, 0], [3.35, -190]];
 const BLICK_Y: Spur = [[0, -4], [2, -4], [2.3, -12], [2.95, -12], [3.35, 185]];
-const AUFGEHEN: Spur = [[.95, 0], [1.38, 1], [1.68, 1], [2.05, 0]];
+const AUFGEHEN: Spur = [[.92, 0], [1.38, 1], [1.68, 1], [2.05, 0]];
 const STROM: [number, number] = [2.2, 2.46], HDMI: [number, number] = [2.45, 2.7];
 const FERNSEHER = { x: -190, y: 280, z: -70, b: 730, h: 418, t: 22 };
 
@@ -78,13 +78,28 @@ function starten(el: HTMLElement) {
   const tv = fernseher(); szene.add(tv.gruppe);
 
   // ---------- Zustand für eine Stelle u herstellen ----------
+  // Offener Würfel: Die Leiterbahnen glimmen, Lichtpunkte laufen vom Chip nach außen.
+  const funken = Array.from({ length: 14 }, () => { const m = schein('rgba(170,255,235,1)', 7); cube.platine.add(m); return m; });
+  function chip(offen: number, zeit: number) {
+    cube.spuren.opacity = .25 + offen * (.6 + .15 * Math.sin(zeit * 2));
+    funken.forEach((m, i) => {
+      m.visible = offen > .3; if (!m.visible) return;
+      const t = zeit * .55 + i * .37, weg = cube.wege[(i * 5 + Math.floor(t) * 11) % cube.wege.length], s = t % 1;
+      const laengen = weg.slice(1).map((q, k) => q.distanceTo(weg[k])); let rest = s * laengen.reduce((a, b) => a + b), k = 0;
+      while (k < laengen.length - 1 && rest > laengen[k]) rest -= laengen[k++];
+      m.position.lerpVectors(weg[k], weg[k + 1], laengen[k] ? rest / laengen[k] : 0); m.material.opacity = offen * Math.sin(s * Math.PI);
+    });
+  }
   const p = new Vector3(), hilf = new Vector3();
   let gezogen = 0;
   function stelle(u: number, zeit: number) {
     const auf1 = auf(AUFGEHEN, u), ende = weich(2.98, 3.38, u);
     cube.gruppe.rotation.y = degToRad(auf(DREHUNG, u) + gezogen * (1 - ende));
     cube.gruppe.position.y = u < 0 ? u * -14 : 0;
-    cube.vorn.position.z = auf1 * 92; cube.hinten.position.z = auf1 * -46;
+    // Erst nach vorn und hinten auseinander, dann zur Seite, damit nichts durch die Wände fährt.
+    const tief = weich(0, .65, auf1), seit = weich(.5, 1, auf1);
+    cube.vorn.position.set(seit * -20, 0, tief * 95); cube.platine.position.set(seit * 54, 0, tief * 35); cube.hinten.position.set(seit * 30, 0, tief * -40);
+    chip(auf1, zeit);
     masse.zeige(weich(.08, .3, u) * (1 - weich(.72, .92, u)));
 
     const an = weich(STROM[1], STROM[1] + .14, u), hell = an * (.92 + .08 * Math.sin(zeit * 2.4));
@@ -127,7 +142,7 @@ function starten(el: HTMLElement) {
     if (Number.isNaN(u)) u = ziel;
     u += (ziel - u) * (1 - Math.exp(-dt * 8)); if (Math.abs(ziel - u) < .0008) u = ziel;
     if (zieht < 0) { gezogen *= Math.exp(-dt * 1.6); if (Math.abs(gezogen) < .05) gezogen = 0; }
-    const bewegt = u !== ziel || gezogen !== 0 || zieht >= 0 || u > STROM[1];   // ab da pulsiert das Licht
+    const bewegt = u !== ziel || gezogen !== 0 || zieht >= 0 || u > STROM[1] || auf(AUFGEHEN, u) > 0;   // dann pulsiert Licht im Chip oder in den Kabeln
     stelle(u, jetzt / 1000); beschriften(); r.render(szene, kamera); neu = false;
     if (el.dataset.bereit !== '3d') el.dataset.bereit = '3d';
     if (bewegt || neu) raf = requestAnimationFrame(bild);

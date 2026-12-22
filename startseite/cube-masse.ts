@@ -9,7 +9,6 @@ export const MASSE = {
   rueckwand: { b: 90.6, h: 65.3, unten: 28, dicke: 3 },
   luefterHinten: { x: -10, z: 40, b: 50, h: 3.5, anzahl: 6, abstand: 7 },
   platine: { b: 85, h: 56, dicke: 1.6, y: 11.2, z: 58 },
-  kuehler: { b: 40, h: 35, t: 8.4, x: -12, z: 63 },
-  // Lage der Buchsen an der Unterkante der Platine (Datenblatt des Rechners, von der linken Kante aus 11,2 / 25,8 / 39,2 mm).
+  // Lage der Buchsen an der Unterkante der Platine (von der linken Kante aus 11,2 / 25,8 / 39,2 mm).
   usbC: -31.3, hdmi: [-16.7, -3.3],
 };
