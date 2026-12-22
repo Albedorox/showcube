@@ -21,12 +21,16 @@ for (const app of apps) {
   });
   await copyFile(resolve(outDir, 'index.html'), resolve(root, 'release', `${app}.html`));
 }
-// Beispiel-Fernseher der Startseite: echte Player-Folien als ein kleines Skript neben den Apps.
-await build({
-  root, logLevel: 'warn', configFile: false,
-  build: { outDir: resolve(root, 'dist', 'startseite'), emptyOutDir: true, lib: { entry: resolve(root, 'startseite/demo.ts'), formats: ['iife'], name: 'ShowCubeDemo', fileName: () => 'startseite-demo.js' } },
-});
-await copyFile(resolve(root, 'dist/startseite/startseite-demo.js'), resolve(root, 'release', 'startseite-demo.js'));
+// Skripte der Startseite neben den Apps: Beispiel-Fernseher mit echten Player-Folien (demo) und ShowCube in 3D (cube).
+// Das 3D-Skript enthält Three.js und ist deshalb eine eigene Datei. Die Startseite lädt es erst, wenn man in die Nähe scrollt.
+for (const [quelle, name] of [['demo', 'ShowCubeDemo'], ['cube', 'ShowCube3D']]) {
+  const datei = `startseite-${quelle}.js`;
+  await build({
+    root, logLevel: 'warn', configFile: false,
+    build: { outDir: resolve(root, 'dist', 'startseite'), emptyOutDir: true, chunkSizeWarningLimit: 900, lib: { entry: resolve(root, `startseite/${quelle}.ts`), formats: ['iife'], name, fileName: () => datei } },
+  });
+  await copyFile(resolve(root, 'dist/startseite', datei), resolve(root, 'release', datei));
+}
 await rm(resolve(root, 'dist'), { recursive: true, force: true });
 
 // Panel als App (PWA): Manifest, Icons und Service Worker neben panel.html legen.
@@ -55,4 +59,4 @@ const sw = (await readFile(resolve(root, 'pwa/sw.js'), 'utf8')).replace('__VERSI
 await writeFile(resolve(rel, 'sw.js'), sw);
 // Einrichtungs-Skript für den Pi daneben legen, damit es sich auf der Box direkt herunterladen lässt.
 await copyFile(resolve(root, 'scripts/box-einrichten.sh'), resolve(rel, 'box-einrichten.sh'));
-console.log('Fertig: ' + apps.map(a => 'release/' + a + '.html').join(', ') + ', dazu release/startseite-demo.js, release/sw.js, release/box-einrichten.sh und das App-Manifest');
+console.log('Fertig: ' + apps.map(a => 'release/' + a + '.html').join(', ') + ', dazu release/startseite-demo.js, release/startseite-cube.js, release/sw.js, release/box-einrichten.sh und das App-Manifest');

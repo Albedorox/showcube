@@ -1,5 +1,27 @@
 // Startseite (index.html): Verkaufsseite für Interessenten.
 import { test, expect, nurLinux, erwarteAufLeinwand, leinwandLeeren, uhrAnhalten, uhrVor } from './hilfen';
+import { konstruktion } from './gehaeuse-hilfe.mjs';
+import { MASSE } from '../startseite/cube-masse';
+
+/** Scrollt im 3D-Abschnitt an eine Stelle: 0 bis 4, jedem Schritt gehört eine Einheit. */
+const cubeStelle = (page: import('@playwright/test').Page, u: number) => page.evaluate(u => {
+  const b = document.getElementById('box').getBoundingClientRect();
+  scrollTo({ top: b.top + scrollY + u / 4 * (b.height - innerHeight), behavior: 'instant' });
+}, u);
+/** Geht durch alle vier Schritte und prüft, dass genau der passende Text zu sehen ist. */
+async function pruefeCubeSchritte(page: import('@playwright/test').Page) {
+  await page.goto('./');
+  const box = page.locator('#box'), texte = box.locator('.schritte > li');
+  await expect(box).toHaveClass(/\ban\b/);
+  for (const [i, u] of [.4, 1.5, 2.8, 3.9].entries()) {
+    await cubeStelle(page, u);
+    await expect(box).toHaveAttribute('data-bereit', '3d', { timeout: 15_000 });
+    await expect(box).toHaveAttribute('data-schritt', String(i + 1), { timeout: 15_000 });
+    for (let k = 0; k < 4; k++) await expect(texte.nth(k)).toHaveCSS('opacity', k === i ? '1' : '0');
+    await expect(texte.nth(i).locator('h3')).toBeInViewport({ ratio: 1 });
+    await expect(box.locator('canvas.raum')).toBeInViewport({ ratio: .99 });
+  }
+}
 
 // Vor dem Bildvergleich: Foto der Hero-Szene geladen und entschlüsselt, sonst fehlt es je nach Rechner noch.
 const fotoBereit = (page: import('@playwright/test').Page) => page.locator('.stage img.foto').evaluate((e: HTMLImageElement) => e.decode());
@@ -151,6 +173,99 @@ test.describe('Startseite', () => {
     await expect(laptop.locator('.fuss')).toBeAttached();
   });
 
+  test('3D-Würfel: Drehbuch läuft beim Scrollen mit, auf dem Fernseher läuft eine echte Folie', async ({ page }) => {
+    test.slow();
+    await pruefeCubeSchritte(page);
+    await leinwandLeeren(page);
+    await erwarteAufLeinwand(page, /Mittagstisch|MITTAGSDEAL/, 15_000);
+  });
+
+  test('3D-Würfel: das große Skript lädt erst beim Scrollen', async ({ page }) => {
+    const geladen: string[] = [];
+    page.on('request', r => { if (r.url().includes('startseite-cube.js')) geladen.push(r.url()); });
+    await page.goto('./');
+    await page.waitForTimeout(500);
+    expect(geladen).toEqual([]);
+    await page.mouse.wheel(0, 200);
+    await expect.poll(() => geladen.length).toBe(1);
+  });
+
+  test('3D-Würfel lässt sich mit der Maus drehen', async ({ page }) => {
+    test.slow();
+    await page.goto('./');
+    await cubeStelle(page, .4);
+    const box = page.locator('#box');
+    await expect(box).toHaveAttribute('data-schritt', '1', { timeout: 15_000 });
+    await page.waitForTimeout(1500);
+    const vorher = await page.screenshot();
+    await page.mouse.move(850, 420); await page.mouse.down(); await page.mouse.move(1050, 420, { steps: 4 });
+    await expect(box).toHaveClass(/zieht/);
+    await page.waitForTimeout(500);
+    expect(vorher.equals(await page.screenshot()), 'der Würfel steht anders').toBe(false);
+    await page.mouse.up();
+    await expect(box).not.toHaveClass(/zieht/);
+  });
+
+  // Einfache Fassung: vier Bilder mit Text untereinander, alles sofort lesbar.
+  async function pruefeCubeBilder(page: import('@playwright/test').Page) {
+    const box = page.locator('#box');
+    await expect(box).not.toHaveClass(/\ban\b/);
+    await expect(box.locator('canvas.raum')).toBeHidden();
+    const bilder = box.locator('.schritte img');
+    await expect(bilder).toHaveCount(4);
+    for (const b of await bilder.all()) {
+      await b.scrollIntoViewIfNeeded();
+      await expect.poll(() => b.evaluate((e: HTMLImageElement) => e.complete && e.naturalWidth > 0)).toBe(true);
+    }
+    for (const t of await box.locator('.schritte > li').all()) await expect(t).toHaveCSS('opacity', '1');
+  }
+  test('3D-Würfel: mit „Bewegung reduzieren“ stehen dort vier Bilder, kein 3D', async ({ page }) => {
+    const geladen: string[] = [];
+    page.on('request', r => { if (r.url().includes('startseite-cube.js')) geladen.push(r.url()); });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('./');
+    await pruefeCubeBilder(page);
+    expect(geladen).toEqual([]);
+  });
+  test('3D-Würfel: wenn der Browser kein WebGL startet, kommen die vier Bilder', async ({ page }) => {
+    await page.addInitScript(() => {
+      const alt = HTMLCanvasElement.prototype.getContext;
+      HTMLCanvasElement.prototype.getContext = function (art: string, ...rest: any[]) { return /webgl/.test(art) ? null : (alt as any).call(this, art, ...rest); } as any;
+    });
+    await page.goto('./');
+    await cubeStelle(page, .2);
+    await expect(page.locator('#box')).toHaveAttribute('data-bereit', 'bilder');
+    await pruefeCubeBilder(page);
+  });
+
+  test('3D-Würfel hat die Maße der Gehäuse-Konstruktion', () => {
+    const commands = konstruktion();
+    const wert = (n: string) => parseFloat(commands.find((c: any) => c.params.name === n).params.expression);
+    const teil = (n: string) => commands.map((c: any) => c.params.feature).find((f: any) => f?.name === n);
+    const quader = (n: string) => { const f = teil(n); return { mitte: f.corner.map(Number), b: +f.length, t: +f.width, h: +f.height }; };
+    expect([MASSE.S, MASSE.D, MASSE.wand]).toEqual([wert('S'), wert('D'), wert('wall')]);
+    expect(MASSE.kante).toBe(+teil('Kante Front').radius);
+    const usb = quader('Ausschnitt USB+LAN'), sd = quader('Ausschnitt SD'), oben = quader('Luefter oben'), hinten = quader('Luefter hinten');
+    expect(MASSE.usbLan).toEqual({ y: usb.mitte[1], z: usb.mitte[2], t: usb.t, h: usb.h });
+    expect(MASSE.sd).toEqual({ y: sd.mitte[1], z: sd.mitte[2], t: sd.t, h: sd.h });
+    const muster = (n: string) => { const p = teil(n).pattern; return { anzahl: +p.count1, abstand: +p.spacing1 }; };
+    expect(MASSE.luefterOben).toEqual({ x: oben.mitte[0], y: oben.mitte[1], b: oben.b, t: oben.t, ...muster('Luefter oben Muster') });
+    expect(MASSE.luefterHinten).toEqual({ x: hinten.mitte[0], z: hinten.mitte[2], b: hinten.b, h: hinten.h, ...muster('Luefter hinten Muster') });
+    const wand = quader('Rueckwand Platte'), pi = quader('Pi5 Platine'), kuehler = quader('Pi5 Kuehler');
+    expect(MASSE.rueckwand).toEqual({ b: wand.b, h: wand.h, unten: wand.mitte[2] - wand.h / 2, dicke: wand.t });
+    expect(MASSE.platine).toEqual({ b: pi.b, h: pi.h, dicke: pi.t, y: pi.mitte[1], z: pi.mitte[2] });
+    expect(MASSE.kuehler).toEqual({ b: kuehler.b, h: kuehler.h, t: kuehler.t, x: kuehler.mitte[0], z: kuehler.mitte[2] });
+  });
+
+  test('Bildvergleich Box ohne 3D (Desktop)', async ({ page }) => {
+    nurLinux();
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('./');
+    await pruefeCubeBilder(page);
+    await page.addStyleTag({ content: '.top { position: static; }' }); // sonst liegt die mitlaufende Kopfzeile im Bild
+    await expect(page.locator('#box')).toHaveScreenshot('box-ohne-3d.png');
+  });
+
   test('Bildvergleich Steuerung per Handy (Desktop)', async ({ page }) => {
     nurLinux();
     await pruefeHandyRahmen(page);
@@ -174,6 +289,11 @@ test.describe('Startseite auf dem Handy', () => {
     const breite = await page.evaluate(() => [document.documentElement.scrollWidth, innerWidth]);
     expect(breite[0], 'keine waagerechte Scrollleiste').toBeLessThanOrEqual(breite[1]);
     await erwarteAufLeinwand(page, 'Mittagstisch');
+  });
+
+  test('3D-Würfel: Drehbuch läuft beim Scrollen mit @handy', async ({ page }) => {
+    test.slow();
+    await pruefeCubeSchritte(page);
   });
 
   test('Handy bei „Steuerung per Handy“ hat einen dünnen Rahmen @handy', async ({ page }) => {
