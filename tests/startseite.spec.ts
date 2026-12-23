@@ -3,6 +3,9 @@ import { test, expect, nurLinux, erwarteAufLeinwand, leinwandLeeren, uhrAnhalten
 import { konstruktion } from './gehaeuse-hilfe.mjs';
 import { MASSE } from '../startseite/cube-masse';
 
+// Bildvergleiche zeigen das Standbild der Hero-Szene: Das Video läuft unabhängig von der angehaltenen Uhr,
+// sein Bild wäre bei jedem Lauf ein anderes. Ob das Video selbst läuft und ruhig steht, prüft ein eigener Test.
+const ohneVideo = (page: import('@playwright/test').Page) => page.route(/\.(mp4|webm)$/, r => r.abort());
 /** Scrollt im 3D-Abschnitt an eine Stelle: 0 bis 4, jedem Schritt gehört eine Einheit. */
 const cubeStelle = (page: import('@playwright/test').Page, u: number) => page.evaluate(u => {
   const b = document.getElementById('box').getBoundingClientRect();
@@ -110,7 +113,7 @@ test.describe('Startseite', () => {
     await pruefeHandyRahmen(page);
   });
 
-  test('der Bildschirm liegt genau auf dem Fernseher im Foto, die Szene steht ruhig', async ({ page }) => {
+  test('der Bildschirm liegt genau auf dem Fernseher im Foto, im Video bewegt sich nur der Dampf', async ({ page }) => {
     await page.goto('./');
     const szene = page.locator('.stage .szene'), scr = page.locator('.stage .scr');
     await expect.poll(() => page.locator('.stage img.foto').evaluate((e: HTMLImageElement) => e.complete && e.naturalWidth > 0)).toBe(true);
@@ -120,18 +123,33 @@ test.describe('Startseite', () => {
     expect(Math.abs((b.y - s.y) / s.height - .06)).toBeLessThan(.01);
     expect(Math.abs(b.width / s.width - .7745)).toBeLessThan(.01);
     expect(Math.abs(b.height / s.height - .5702)).toBeLessThan(.01);
-    // Kein Video in der Szene: Ein KI-Video wackelt leicht, die Folien darüber nicht, dann sähe der Bildschirm aufgeklebt aus.
-    // Bewegt werden nur Ebenen, die mitsamt Bildschirm zoomen (.zoom) oder das Licht (.licht), nie das Foto allein.
-    await expect(page.locator('.stage video')).toHaveCount(0);
-    await expect(page.locator('.stage .zoom .scr')).toHaveCount(1);
-    expect(await page.locator('.stage img.foto').evaluate(e => getComputedStyle(e).animationName)).toBe('none');
+    // Nichts zoomt oder verschiebt sich: Foto, Video und Bildschirm liegen fest übereinander.
+    expect(await page.locator('.stage .zoom').evaluate(e => getComputedStyle(e).animationName)).toBe('none');
+    const film = page.locator('.stage video.film');
+    expect(await film.evaluate((v: HTMLVideoElement) => v.muted && v.loop && v.playsInline)).toBe(true);
+    await expect(film).toHaveClass(/laeuft/, { timeout: 15_000 });
+    await expect.poll(() => film.evaluate((v: HTMLVideoElement) => v.currentTime)).toBeGreaterThan(4);
+    // Mitten im Dampf: Wand, Fernseher und Regal im Video sind Bild für Bild das Foto (scripts/szenen-video.py).
+    // Wackelt das Video, weicht der obere Teil vom Foto ab und der aufgelegte Bildschirm fiele auf.
+    const abweichung = await page.evaluate(() => {
+      const v = document.querySelector('.stage video.film') as HTMLVideoElement, f = document.querySelector('.stage img.foto') as HTMLImageElement;
+      const w = 320, h = 240, lies = (q: CanvasImageSource) => {
+        const c = document.createElement('canvas'); c.width = w; c.height = h;
+        const x = c.getContext('2d'); x.drawImage(q, 0, 0, w, h); return x.getImageData(0, 0, w, Math.round(h * .75)).data;
+      };
+      const a = lies(v), o = lies(f);
+      let summe = 0; for (let i = 0; i < a.length; i += 4) summe += Math.abs(a[i] - o[i]) + Math.abs(a[i + 1] - o[i + 1]) + Math.abs(a[i + 2] - o[i + 2]);
+      return summe / (a.length / 4 * 3);
+    });
+    expect(abweichung).toBeLessThan(4);
   });
 
   test('mit „Bewegung reduzieren“ steht die Szene still, Inhalte sind sofort sichtbar', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto('./');
     await page.waitForTimeout(1500);
-    expect(await page.locator('.stage .zoom').evaluate(e => getComputedStyle(e).animationName)).toBe('none');
+    expect(await page.locator('.stage video.film').evaluate((v: HTMLVideoElement) => v.paused)).toBe(true);
+    await expect(page.locator('.stage video.film')).not.toHaveClass(/laeuft/);
     expect(await page.locator('.stage .licht').evaluate(e => getComputedStyle(e).animationName)).toBe('none');
     // Weiter unten, ohne zu scrollen: nichts ist durchsichtig, nur weil es noch nicht ins Bild gescrollt wurde.
     const deckkraft = await page.locator('.feats .feat').last().evaluate(e => getComputedStyle(e).opacity);
@@ -274,6 +292,7 @@ test.describe('Startseite', () => {
   test('Bildvergleich oben (Desktop)', async ({ page }) => {
     nurLinux();
     await uhrAnhalten(page);
+    await ohneVideo(page);
     await page.goto('./');
     await fotoBereit(page);
     await uhrVor(page, 3000);
@@ -308,6 +327,7 @@ test.describe('Startseite auf dem Handy', () => {
   test('Bildvergleich oben @handy', async ({ page }) => {
     nurLinux();
     await uhrAnhalten(page);
+    await ohneVideo(page);
     await page.goto('./');
     await fotoBereit(page);
     await uhrVor(page, 3000);
