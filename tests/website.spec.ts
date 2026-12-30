@@ -16,9 +16,9 @@ test.describe('Website für Hostinger', () => {
     for (const muss of ['index.html', 'sitemap.xml', 'robots.txt', '.htaccess', 'version.txt', 'release/panel.html',
       'release/player.html', 'release/designer.html', 'release/bericht.html', 'release/konfigurator.html', 'release/sw.js',
       'release/box-einrichten.sh', 'assets/og.png', 'pwa/icon.svg',
-      'impressum.html', 'datenschutz.html', 'kontakt.html', 'kontakt.php', 'assets/seiten.css']) expect(dateien, muss).toContain(muss);
+      'preise.html', 'impressum.html', 'datenschutz.html', 'kontakt.html', 'kontakt.php', 'assets/seiten.css']) expect(dateien, muss).toContain(muss);
     // Kein Quellcode, keine Tests, keine Gehäuse-Dateien, keine Doku, kein Backend.
-    for (const d of dateien) expect(d, d).toMatch(/^(index\.html|sitemap\.xml|robots\.txt|\.htaccess|version\.txt|assets\/|release\/|pwa\/icon\.svg$|impressum\.html$|datenschutz\.html$|kontakt\.(html|php)$)/);
+    for (const d of dateien) expect(d, d).toMatch(/^(index\.html|sitemap\.xml|robots\.txt|\.htaccess|version\.txt|assets\/|release\/|pwa\/icon\.svg$|preise\.html$|impressum\.html$|datenschutz\.html$|kontakt\.(html|php)$)/);
     expect(dateien.some(d => /\.(stl|step|3mf|ts|toml|sql)$/.test(d))).toBe(false);
 
     expect(await w.lesen('version.txt')).toBe(STAND + '\n');
@@ -99,6 +99,7 @@ test.describe('Vorschaltseite Bald da', () => {
     expect(await w.lesen('index.html')).toBe(cspEinsetzen(await w.original('bald/index.html')));
     expect(w.dateien, 'keine Sitemap, solange nur die Vorschaltseite läuft').not.toContain('sitemap.xml');
     expect(await w.lesen('robots.txt')).not.toContain('Sitemap');
+    expect(w.dateien, 'die Preisseite geht erst mit der Startseite online').not.toContain('preise.html');
     expect(w.dateien).toContain('release/box-einrichten.sh');
     expect(w.dateien).not.toContain('bald/index.html');
 

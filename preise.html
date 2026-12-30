@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Was kostet Digital Signage? Kostenrechner und Vergleich 2026 | ShowCube</title>
+<meta name="description" content="Rechne aus, was ein Bildschirm im Laden wirklich kostet: Box, Software, Fernseher und Strom. Dazu die Preise von sechs Digital-Signage-Anbietern im Vergleich, mit Datum und Quelle.">
+<link rel="canonical" href="https://showcube.de/preise.html">
+<meta name="robots" content="index, follow, max-image-preview:large">
+<meta name="theme-color" content="#0b7a67">
+<link rel="icon" href="release/pwa/favicon-32.png" sizes="32x32">
+<link rel="icon" href="pwa/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="release/pwa/apple-touch-icon.png">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="de_DE">
+<meta property="og:site_name" content="ShowCube">
+<meta property="og:title" content="Was kostet Digital Signage? Kostenrechner und Vergleich">
+<meta property="og:description" content="Box, Software, Fernseher und Strom: Rechne in einer Minute aus, was dein Bildschirm kostet, und vergleiche sechs Anbieter.">
+<meta property="og:url" content="https://showcube.de/preise.html">
+<meta property="og:image" content="https://showcube.de/assets/og.png">
+<link rel="stylesheet" href="assets/seiten.css">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  "mainEntity": [
+    { "@type": "Question", "name": "Was kostet Digital Signage pro Monat?", "acceptedAnswer": { "@type": "Answer", "text": "Die Software der sechs Anbieter in unserem Vergleich kostet zwischen 3,90 € und 18 € netto pro Bildschirm und Monat. ShowCube Cloud liegt bei 12 € im Monat oder 120 € im Jahr. ShowCube Light hat keine monatlichen Kosten." } },
+    { "@type": "Question", "name": "Was kostet ein Bildschirm im Laden komplett?", "acceptedAnswer": { "@type": "Answer", "text": "Hängt schon ein Fernseher mit HDMI-Anschluss, bist du mit ShowCube Light ab 199 € netto einmalig dabei. Brauchst du noch einen Bildschirm, kommen für 43 Zoll etwa 450 € netto dazu, für einen hellen Schaufenster-Bildschirm mit 55 Zoll etwa 1.500 € netto." } },
+    { "@type": "Question", "name": "Gibt es Digital Signage ohne monatliche Kosten?", "acceptedAnswer": { "@type": "Answer", "text": "Ja. ShowCube Light bezahlst du einmal, neue Inhalte bringst du per USB-Stick. Einige andere Anbieter haben kostenlose Tarife, meist für einen einzelnen Bildschirm und mit weniger Funktionen." } },
+    { "@type": "Question", "name": "Wie viel Strom braucht ein Bildschirm im Laden?", "acceptedAnswer": { "@type": "Answer", "text": "Ein Fernseher mit 100 Watt, der an 26 Tagen im Monat 10 Stunden läuft, braucht 26 Kilowattstunden. Bei 30 Cent pro Kilowattstunde sind das 7,80 € im Monat. Ein heller Schaufenster-Bildschirm braucht oft mehr als das Doppelte." } },
+    { "@type": "Question", "name": "Sind die Preise mit oder ohne Mehrwertsteuer?", "acceptedAnswer": { "@type": "Answer", "text": "Alle Preise auf dieser Seite sind netto, also zuzüglich Mehrwertsteuer. Der Rechner zeigt die Summe zusätzlich mit 19 % Mehrwertsteuer." } }
+  ]
+}
+</script>
+<style>
+/* Preisseite: eigene Landingpage mit Rechner und Anbietervergleich. Grundlage ist assets/seiten.css. Doku: docs/preisseite.md */
+:root { --deep: #0f2a25; --deep-ink: #eaf4f1; --deep-muted: #a9c4bd; --deep-line: #24443d; --mint: #46c9b0; }
+html { scroll-behavior: smooth; scroll-padding-top: 20px; }
+.wrap { max-width: 1080px; }
+main { padding: 48px 0 0; }
+section { padding: 64px 0 0; }
+.kopf nav { display: flex; align-items: center; gap: 18px; }
+.kicker { margin: 0 0 10px; color: var(--accent); font-weight: 700; font-size: 15px; }
+h1 { font-size: clamp(34px, 6vw, 56px); line-height: 1.05; max-width: 15em; text-wrap: balance; }
+h2 { margin: 0 0 10px; font: 800 clamp(27px, 4vw, 38px)/1.12 var(--font-display); letter-spacing: -.02em; text-wrap: balance; }
+.lead { font-size: 19px; color: var(--muted); max-width: 38em; margin: 14px 0 0; }
+.sub { color: var(--muted); max-width: 42em; margin: 0 0 26px; }
+.sprung { display: flex; flex-wrap: wrap; gap: 6px 22px; margin: 22px 0 0; padding: 0; list-style: none; }
+.sprung a { font-weight: 600; }
+.karte { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; }
+.knopf { display: inline-flex; align-items: center; justify-content: center; min-height: 50px; padding: 0 24px; border-radius: 12px; font: 700 16px/1.2 var(--font-body); text-decoration: none; text-align: center; border: 1px solid var(--line); background: var(--surface); color: var(--ink); }
+.knopf:hover { border-color: var(--accent); }
+.knopf.haupt { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+a:focus-visible, summary:focus-visible { outline: 3px solid var(--mint); outline-offset: 2px; border-radius: 6px; }
+
+/* Rechner */
+.rechner { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); overflow: clip; margin-top: 34px; }
+.rechner form { padding: 28px; gap: 24px; align-content: start; }
+fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+legend, .feldname { padding: 0; margin: 0 0 8px; font-weight: 700; font-size: 16px; display: block; }
+.zahl { display: flex; align-items: center; gap: 14px; }
+.zahl button { flex: none; width: 46px; height: 46px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font: 700 24px/1 var(--font-body); cursor: pointer; }
+.zahl button:hover { border-color: var(--accent); }
+.zahl input[type="number"] { width: 78px; text-align: center; font: 800 24px/1 var(--font-display); padding: 10px 4px; appearance: textfield; -moz-appearance: textfield; }
+.zahl input::-webkit-inner-spin-button { appearance: none; margin: 0; }
+.zahl input[type="range"] { flex: 1; min-width: 0; padding: 0; border: 0; background: none; accent-color: var(--accent); height: 30px; }
+.wahl { display: grid; gap: 8px; }
+.wahl.zwei { grid-template-columns: 1fr 1fr; } .wahl.drei { grid-template-columns: repeat(3, 1fr); }
+.wahl label { position: relative; display: block; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; cursor: pointer; font-weight: 700; line-height: 1.3; }
+.wahl label small { display: block; margin-top: 3px; font-size: 14px; }
+.wahl label:hover { border-color: var(--accent); }
+.wahl label:has(:checked) { border-color: var(--accent); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
+.wahl label:has(:focus-visible) { outline: 3px solid var(--mint); outline-offset: 2px; }
+.wahl input { position: absolute; opacity: 0; width: 1px; height: 1px; padding: 0; }
+.mitfeld { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 10px; font-weight: 600; }
+.mitfeld input { width: 120px; text-align: right; }
+.haken { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 16px; cursor: pointer; }
+.haken input { width: 20px; height: 20px; accent-color: var(--accent); }
+[hidden] { display: none !important; }
+
+.ergebnis { background: var(--deep); color: var(--deep-ink); padding: 28px; }
+/* Das Ergebnis bleibt beim Scrollen neben den Eingaben stehen. */
+.ergebnis .fest { position: sticky; top: 28px; }
+.ergebnis p, .ergebnis li { color: inherit; }
+.ergebnis .titel { margin: 0; color: var(--deep-muted); font-weight: 600; }
+.summe { margin: 4px 0 0; font: 800 clamp(40px, 6vw, 58px)/1 var(--font-display); letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.brutto { margin: 8px 0 22px; color: var(--deep-muted) !important; font-size: 15px; }
+.paar { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; padding: 16px 0; border-block: 1px solid var(--deep-line); }
+.paar span { display: block; color: var(--deep-muted); font-size: 15px; }
+.paar b { font: 700 25px/1.2 var(--font-display); font-variant-numeric: tabular-nums; }
+.posten { list-style: none; margin: 16px 0 24px; padding: 0; display: grid; gap: 9px; font-size: 15.5px; }
+.posten li { display: flex; justify-content: space-between; gap: 16px; }
+.posten li b { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ergebnis .knopf { width: 100%; background: var(--mint); border-color: var(--mint); color: #0b1312; }
+.klein { font-size: 14.5px; color: var(--muted); margin: 14px 0 0; max-width: 60em; }
+
+/* Kostenblöcke und Vergleich */
+table { width: 100%; border-collapse: collapse; font-size: 16px; }
+th, td { text-align: left; vertical-align: top; padding: 16px 18px; border-top: 1px solid var(--line); }
+thead th { border-top: 0; font-size: 14.5px; color: var(--muted); font-weight: 600; }
+tbody th { font-weight: 700; }
+td small, th small { display: block; font-weight: 400; font-size: 14.5px; color: var(--muted); line-height: 1.45; }
+.bloecketab td:last-child { white-space: nowrap; font-weight: 700; }
+.vergleich td:nth-child(4) { font-size: 15px; color: var(--muted); }
+.vergleich .geld { width: 23%; }
+.vergleich .geld b { font: 700 20px/1.2 var(--font-display); font-variant-numeric: tabular-nums; }
+.balken { display: block; height: 8px; margin-top: 8px; border-radius: 4px; background: color-mix(in srgb, var(--muted) 45%, transparent); min-width: 4px; }
+.vergleich .wir { background: var(--accent-soft); } .vergleich .wir .balken { background: var(--accent); }
+.vergleich .wir td:nth-child(4), .vergleich .wir small { color: var(--ink); }
+.vkopf { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 12px 30px; margin-bottom: 18px; }
+.vkopf .sub { margin: 0; }
+.vkopf .zahl input { width: 64px; }
+.vkopf .zahl .feldname { margin: 0; font-size: 15px; }
+.passt { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 30px; }
+.passt .karte { padding: 24px; }
+.passt h3 { margin: 0 0 10px; font: 700 20px/1.3 var(--font-display); }
+.passt ul { margin: 0; padding-left: 20px; display: grid; gap: 8px; }
+
+.pruef { list-style: none; margin: 0; padding: 0; }
+.pruef li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 6px 30px; padding: 18px 0; border-top: 1px solid var(--line); }
+.pruef b { font: 700 18px/1.35 var(--font-display); }
+.pruef span { color: var(--muted); }
+details { border-top: 1px solid var(--line); }
+summary { cursor: pointer; padding: 18px 0; font: 700 18px/1.35 var(--font-display); }
+details p { margin: 0 0 20px; color: var(--muted); max-width: 44em; }
+.schluss { margin: 64px 0; padding: 40px; border-radius: 14px; background: var(--deep); display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 20px 40px; }
+.schluss h2 { color: var(--deep-ink); } .schluss p { margin: 0; color: var(--deep-muted); max-width: 34em; }
+.schluss .knopf { background: var(--mint); border-color: var(--mint); color: #0b1312; }
+
+@media (max-width: 860px) {
+  .rechner { grid-template-columns: minmax(0, 1fr); }
+  .passt { grid-template-columns: minmax(0, 1fr); }
+  /* Tabellen werden zu Karten untereinander, jede Zelle trägt ihre Überschrift selbst. */
+  .vergleich thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .vergleich, .vergleich tbody, .vergleich tr, .vergleich th, .vergleich td { display: block; width: auto; }
+  .vergleich tr { padding: 18px; border-top: 1px solid var(--line); } .vergleich tr:first-child { border-top: 0; }
+  .vergleich th, .vergleich td { border: 0; padding: 0; } .vergleich td { margin-top: 10px; }
+  .vergleich th { font-size: 18px; }
+  .vergleich td[data-t]::before { content: attr(data-t); display: block; font-size: 14px; color: var(--muted); }
+  .vergleich .wir td[data-t]::before { color: var(--ink); }
+  .vergleich .geld { width: auto; }
+}
+@media (max-width: 560px) {
+  main { padding-top: 32px; } section { padding-top: 52px; }
+  .rechner form, .ergebnis { padding: 20px 16px; }
+  .wahl.drei { grid-template-columns: minmax(0, 1fr); }
+  .kopf nav a:not(.immer) { display: none; }
+  .bloecketab thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .bloecketab, .bloecketab tbody { display: block; }
+  .bloecketab tr { display: grid; grid-template-columns: 6.5em minmax(0, 1fr); gap: 8px 14px; padding: 16px; border-top: 1px solid var(--line); }
+  .bloecketab tbody tr:first-child { border-top: 0; }
+  .bloecketab th, .bloecketab td { border: 0; padding: 0; } .bloecketab th { grid-column: 1 / -1; font-size: 18px; } .bloecketab td:last-child { white-space: normal; }
+  .pruef li { grid-template-columns: minmax(0, 1fr); }
+  .schluss { padding: 28px 20px; } .schluss .knopf { width: 100%; }
+}
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+</style>
+</head>
+<body>
+<header class="kopf"><div class="wrap"><a class="brand" href="./"><span class="cube" aria-hidden="true"></span>ShowCube</a><nav aria-label="Hauptnavigation"><a href="release/panel.html?demo">Demo ansehen</a><a href="kontakt.html?thema=preise">Kontakt</a><a class="immer" href="./">Zur Startseite</a></nav></div></header>
+<main>
+<div class="wrap">
+  <h1>Was kostet ein Bildschirm im Laden wirklich?</h1>
+  <p class="lead">Rechne in einer Minute aus, was ShowCube für dich kostet. Darunter siehst du jeden Kostenblock einzeln und was andere Anbieter für dieselbe Anzahl Bildschirme verlangen.</p>
+  <ul class="sprung" aria-label="Auf dieser Seite">
+    <li><a href="#rechner">Rechner</a></li><li><a href="#bloecke">Kostenblöcke</a></li><li><a href="#vergleich">Anbieter im Vergleich</a></li><li><a href="#angebote">Angebote prüfen</a></li><li><a href="#fragen">Fragen</a></li>
+  </ul>
+
+  <!-- 1. Rechner. Vorbelegung und Zahlen im HTML stimmen mit dem Skript unten überein, damit die Seite auch ohne JavaScript richtig ist. -->
+  <div class="karte rechner" id="rechner">
+    <form aria-label="Kostenrechner" autocomplete="off">
+      <div>
+        <label class="feldname" for="anzahl">Wie viele Bildschirme?</label>
+        <div class="zahl">
+          <button type="button" data-schritt="-1" aria-label="Ein Bildschirm weniger">−</button>
+          <input id="anzahl" name="anzahl" type="number" inputmode="numeric" min="1" max="50" value="3">
+          <button type="button" data-schritt="1" aria-label="Ein Bildschirm mehr">+</button>
+          <input name="regler" type="range" min="1" max="20" value="3" aria-label="Anzahl der Bildschirme als Regler">
+        </div>
+      </div>
+      <fieldset>
+        <legend>Wie willst du Inhalte ändern?</legend>
+        <div class="wahl zwei">
+          <label><input type="radio" name="paket" value="cloud" checked>Per Handy <small>ShowCube Cloud, von überall und sofort</small></label>
+          <label><input type="radio" name="paket" value="light">Per USB-Stick <small>ShowCube Light, ohne Internet und ohne Abo</small></label>
+        </div>
+      </fieldset>
+      <fieldset data-nur="cloud">
+        <legend>Wie willst du zahlen?</legend>
+        <div class="wahl drei">
+          <label><input type="radio" name="zahlung" value="fest" checked>24 Monate <small>12 € im Monat, Box kostenlos</small></label>
+          <label><input type="radio" name="zahlung" value="jahr">Jährlich <small>120 € im Jahr, Box 99 €</small></label>
+          <label><input type="radio" name="zahlung" value="monat">Monatlich <small>12 € im Monat, Box 99 €</small></label>
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend>Hast du schon einen Fernseher?</legend>
+        <div class="wahl zwei">
+          <label><input type="radio" name="tv" value="da" checked>Ja, mit HDMI <small>Kostet nichts extra</small></label>
+          <label><input type="radio" name="tv" value="neu">Nein, noch nicht <small>Wir rechnen ihn mit ein</small></label>
+        </div>
+        <label class="mitfeld" data-nur="neu" hidden>Preis pro Fernseher, netto in € <input name="tvpreis" type="number" inputmode="numeric" min="0" max="20000" value="450"></label>
+      </fieldset>
+      <div>
+        <label class="haken"><input type="checkbox" name="strom">Strom mitrechnen</label>
+        <div data-nur="strom" hidden>
+          <label class="mitfeld">Leistung pro Bildschirm in Watt <input name="watt" type="number" inputmode="numeric" min="0" max="2000" value="100"></label>
+          <label class="mitfeld">Stunden am Tag <input name="stunden" type="number" inputmode="numeric" min="0" max="24" value="10"></label>
+          <label class="mitfeld">Tage im Monat <input name="tage" type="number" inputmode="numeric" min="0" max="31" value="26"></label>
+          <label class="mitfeld">Strompreis in Cent pro kWh <input name="cent" type="number" inputmode="decimal" min="0" max="200" step="0.1" value="30"></label>
+        </div>
+      </div>
+      <fieldset>
+        <legend>Über welchen Zeitraum?</legend>
+        <div class="wahl drei">
+          <label><input type="radio" name="jahre" value="2">2 Jahre</label>
+          <label><input type="radio" name="jahre" value="3" checked>3 Jahre</label>
+          <label><input type="radio" name="jahre" value="5">5 Jahre</label>
+        </div>
+      </fieldset>
+    </form>
+    <div class="ergebnis"><div class="fest">
+      <div aria-live="polite" aria-atomic="true">
+        <p class="titel" id="e-titel">3 Bildschirme, 3 Jahre, insgesamt</p>
+        <p class="summe" id="e-summe">1.296 €</p>
+      </div>
+      <p class="brutto" id="e-brutto">netto, mit 19 % MwSt. sind es 1.542,24 €</p>
+      <div class="paar"><div><span>Einmalig</span><b id="e-einmalig">0 €</b></div><div><span>Im Monat</span><b id="e-monat">36 €</b></div></div>
+      <ul class="posten" id="e-posten">
+        <li><span>3 × ShowCube-Box, bei 24 Monaten kostenlos</span><b>0 €</b></li>
+        <li><span>ShowCube Cloud, 3 × 12 € × 36 Monate</span><b>1.296 €</b></li>
+      </ul>
+      <a class="knopf" href="kontakt.html?thema=preise">Angebot anfragen</a>
+    </div></div>
+  </div>
+  <p class="klein">Preise der Pilotphase, zuzüglich Mehrwertsteuer. Änderungen vorbehalten. Der Rechner läuft nur in deinem Browser, wir speichern keine Eingaben. ShowCube Light gibt es ab 199 € pro Bildschirm, der Rechner nimmt diesen Einstiegspreis.</p>
+
+  <!-- 2. Kostenblöcke -->
+  <section id="bloecke" aria-labelledby="h-bloecke">
+    <h2 id="h-bloecke">Diese Kosten gehören dazu</h2>
+    <p class="sub">Jeder Bildschirm im Laden besteht aus denselben fünf Posten, egal bei welchem Anbieter. Alle Preise netto und pro Bildschirm.</p>
+    <div class="karte">
+      <table class="bloecketab">
+        <thead><tr><th scope="col">Was</th><th scope="col">Wie oft</th><th scope="col">Kosten</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Box <small>Spielt deine Inhalte ab und steckt am Fernseher.</small></th><td>einmalig</td><td>0 € bis 99 € <small>bei Cloud, in Light enthalten</small></td></tr>
+          <tr><th scope="row">Software <small>Vorlagen, Zeitplan und bei Cloud das Ändern per Handy.</small></th><td>monatlich oder einmalig</td><td>Cloud 12 € im Monat <small>Light ab 199 € einmalig, mit Box</small></td></tr>
+          <tr><th scope="row">Fernseher <small>Oft hängt schon einer. Er braucht nur einen HDMI-Anschluss.</small></th><td>einmalig</td><td>0 €, wenn vorhanden <small>43 Zoll ab etwa 450 €</small><small>helles Schaufenster, 55 Zoll, etwa 1.500 €</small></td></tr>
+          <tr><th scope="row">Montage <small>Wandhalterung oder Ständer, Steckdose in der Nähe.</small></th><td>einmalig</td><td>je nach Laden <small>oft machst du das selbst</small></td></tr>
+          <tr><th scope="row">Strom <small>100 Watt, 10 Stunden am Tag, 26 Tage, 30 Cent pro kWh.</small></th><td>monatlich</td><td>etwa 8 €</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="klein">Auf Wunsch richten wir deine Box ein und bauen die ersten Folien aus deiner Karte oder deinen Angeboten. Das kostet einen Festpreis, den du vorher kennst.</p>
+  </section>
+
+  <!-- 3. Vergleich. Preise der anderen Anbieter: Stand und Quellen in docs/preisseite.md, bei jeder Änderung dort und unten im Skript nachziehen. -->
+  <section id="vergleich" aria-labelledby="h-vergleich">
+    <h2 id="h-vergleich">ShowCube und andere Anbieter im Vergleich</h2>
+    <div class="vkopf">
+      <p class="sub">Software und Abspielgerät für <b id="v-anzahl">3 Bildschirme</b> über <b id="v-jahre">3 Jahre</b>, netto. Günstigste Summe zuerst. Fernseher und Strom kosten überall gleich viel und fehlen deshalb hier.</p>
+      <div class="zahl"><label class="feldname" for="v-zahl">Bildschirme</label>
+        <button type="button" data-schritt="-1" aria-label="Im Vergleich ein Bildschirm weniger">−</button>
+        <input id="v-zahl" type="number" inputmode="numeric" min="1" max="50" value="3" autocomplete="off">
+        <button type="button" data-schritt="1" aria-label="Im Vergleich ein Bildschirm mehr">+</button>
+      </div>
+    </div>
+    <div class="karte">
+      <table class="vergleich">
+        <thead><tr><th scope="col">Anbieter</th><th scope="col">Software pro Bildschirm</th><th scope="col">Abspielgerät</th><th scope="col">Gut zu wissen</th><th scope="col">Summe</th></tr></thead>
+        <tbody>
+          <tr data-a="oohlemon"><th scope="row"><a href="https://oohlemon.com/en/pricing" rel="nofollow noopener">OOHLEMON</a> <small>Standard</small></th><td data-t="Software pro Bildschirm">3,90 € im Monat</td><td data-t="Abspielgerät">89 €</td><td data-t="Gut zu wissen">Der erste Bildschirm ist kostenlos. Monatlich kündbar. Canva, Social Media und Schnittstellen gibt es im Pro-Paket für 12 € im Monat.</td><td class="geld" data-t="Summe"><b>547,80 €</b><i class="balken" style="width:23%"></i></td></tr>
+          <tr data-a="light" class="wir"><th scope="row">ShowCube Light</th><td data-t="Software pro Bildschirm">keine laufenden Kosten</td><td data-t="Abspielgerät">ab 199 €, Software enthalten</td><td data-t="Gut zu wissen">Läuft komplett ohne Internet. Neue Inhalte kommen per USB-Stick, nicht aus der Ferne.</td><td class="geld" data-t="Summe"><b>597 €</b><i class="balken" style="width:25%"></i></td></tr>
+          <tr data-a="optisigns"><th scope="row"><a href="https://www.optisigns.com/pricing" rel="nofollow noopener">OptiSigns</a> <small>Standard</small></th><td data-t="Software pro Bildschirm">8,50 € im Monat <small>7,50 € bei Jahreszahlung</small></td><td data-t="Abspielgerät">kommt dazu <small>kein Euro-Preis auf der Preisseite</small></td><td data-t="Gut zu wissen">Bis 3 Bildschirme gibt es einen kostenlosen Tarif, dann mit OptiSigns-Logo auf dem Bildschirm.</td><td class="geld" data-t="Summe"><b>810 €</b><small>ohne Abspielgerät</small><i class="balken" style="width:34%"></i></td></tr>
+          <tr data-a="yodeck"><th scope="row"><a href="https://www.yodeck.com/pricing/" rel="nofollow noopener">Yodeck</a> <small>Basic</small></th><td data-t="Software pro Bildschirm">8 € im Monat</td><td data-t="Abspielgerät">85 € <small>bei Jahreszahlung kostenlos</small></td><td data-t="Gut zu wissen">Ein einzelner Bildschirm ist kostenlos. Ab dem zweiten zahlst du für alle.</td><td class="geld" data-t="Summe"><b>864 €</b><i class="balken" style="width:36%"></i></td></tr>
+          <tr data-a="cloud" class="wir"><th scope="row">ShowCube Cloud</th><td data-t="Software pro Bildschirm">12 € im Monat <small>10 € bei Jahreszahlung</small></td><td data-t="Abspielgerät">99 € <small>bei 24 Monaten kostenlos</small></td><td data-t="Gut zu wissen">Ändern per Handy, Vorlagen, Zeitplan, Fernwartung und Ausfall-Meldung sind enthalten.</td><td class="geld" data-t="Summe"><b>1.296 €</b><i class="balken" style="width:55%"></i></td></tr>
+          <tr data-a="signaz"><th scope="row"><a href="https://www.signaz.de/preise/" rel="nofollow noopener">Signaz</a> <small>Bildschirm-Lizenz</small></th><td data-t="Software pro Bildschirm">10 € im Monat <small>ab 10 Bildschirmen 9 €, ab 25 Bildschirmen 8 €</small></td><td data-t="Abspielgerät">239 €</td><td data-t="Gut zu wissen">Alle Funktionen in einem Tarif, Mindestlaufzeit ein Monat. Signaz zeigt Preise mit Mehrwertsteuer, hier stehen sie netto.</td><td class="geld" data-t="Summe"><b>1.797 €</b><i class="balken" style="width:76%"></i></td></tr>
+          <tr data-a="viewneo"><th scope="row"><a href="https://www.viewneo.com/pricing" rel="nofollow noopener">viewneo</a> <small>Professional</small></th><td data-t="Software pro Bildschirm">18 € im Monat <small>15 € bei Jahreszahlung</small></td><td data-t="Abspielgerät">250 €</td><td data-t="Gut zu wissen">Ein einzelner Bildschirm ist mit kleinerem Umfang kostenlos. Erweiterungen kosten extra.</td><td class="geld" data-t="Summe"><b>2.370 €</b><i class="balken" style="width:100%"></i></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="klein">Stand: 30. Dezember 2026, laut den öffentlichen Preisseiten der Anbieter (Links in der Tabelle). Wir rechnen jeweils mit dem kleinsten bezahlten Tarif, der günstigsten Zahlweise und dem günstigsten eigenen Abspielgerät. Bei einem einzelnen Bildschirm zählt der kostenlose Tarif, wenn es ihn ohne Anbieter-Logo gibt. Der Umfang der Tarife unterscheidet sich, und manche Anbieter laufen auch auf vorhandenen Geräten, dann entfällt deren Gerätepreis. Schreibt ein Anbieter nichts zur Mehrwertsteuer, nehmen wir seinen Preis als Nettopreis. Preise können sich ändern. Stimmt etwas nicht mehr? <a href="kontakt.html?thema=frage">Schreib uns</a>, wir korrigieren es.</p>
+
+    <div class="passt">
+      <div class="karte"><h3>ShowCube passt gut, wenn …</h3><ul><li>du eine fertige Box anstecken und nichts installieren willst.</li><li>dein Bildschirm selten wechselt und du keine monatlichen Kosten willst.</li><li>du Vorlagen für Speisekarte, Angebote oder Immobilien brauchst.</li><li>du jemanden willst, der dir beim Einrichten hilft.</li></ul></div>
+      <div class="karte"><h3>Ein anderer Anbieter passt besser, wenn …</h3><ul><li>du nur einen einzigen Bildschirm online steuern willst und vor allem auf den Preis achtest. Dafür gibt es kostenlose Tarife.</li><li>du viele fremde Apps und Schnittstellen anbinden willst.</li></ul></div>
+    </div>
+  </section>
+
+  <!-- 4. Angebote prüfen -->
+  <section id="angebote" aria-labelledby="h-angebote">
+    <h2 id="h-angebote">Fünf Fragen an jedes Angebot</h2>
+    <p class="sub">Der Preis pro Monat ist nur ein Teil. Mit diesen Fragen findest du den Rest, bevor du unterschreibst. Rechts steht unsere Antwort.</p>
+    <ul class="pruef">
+      <li><b>Ist das Abspielgerät dabei?</b><span>Bei ShowCube Light ja. Bei Cloud kostet die Box 99 € und ist bei 24 Monaten Laufzeit kostenlos.</span></li>
+      <li><b>Welche Funktionen kosten extra?</b><span>Vorlagen, Zeitplan, eigene Bilder und Videos sind in Light und Cloud enthalten. Fernwartung und Ausfall-Meldung gehören zu Cloud.</span></li>
+      <li><b>Was passiert, wenn das Internet ausfällt?</b><span>Die Inhalte liegen auf der Box und laufen weiter. Internet braucht Cloud nur, um Änderungen abzuholen.</span></li>
+      <li><b>Wer richtet den Bildschirm ein?</b><span>Du selbst mit fertigen Vorlagen oder wir zum Festpreis, den du vorher kennst.</span></li>
+      <li><b>Ist der Preis netto oder brutto?</b><span>Unsere Preise sind netto. Der Rechner oben zeigt dir beide Summen.</span></li>
+    </ul>
+  </section>
+
+  <!-- 5. Fragen. Gleicher Text wie im FAQPage-JSON-LD oben. -->
+  <section id="fragen" aria-labelledby="h-fragen">
+    <h2 id="h-fragen">Häufige Fragen zu den Kosten</h2>
+    <details open><summary>Was kostet Digital Signage pro Monat?</summary><p>Die Software der sechs Anbieter in unserem Vergleich kostet zwischen 3,90 € und 18 € netto pro Bildschirm und Monat. ShowCube Cloud liegt bei 12 € im Monat oder 120 € im Jahr. ShowCube Light hat keine monatlichen Kosten.</p></details>
+    <details><summary>Was kostet ein Bildschirm im Laden komplett?</summary><p>Hängt schon ein Fernseher mit HDMI-Anschluss, bist du mit ShowCube Light ab 199 € netto einmalig dabei. Brauchst du noch einen Bildschirm, kommen für 43 Zoll etwa 450 € netto dazu, für einen hellen Schaufenster-Bildschirm mit 55 Zoll etwa 1.500 € netto.</p></details>
+    <details><summary>Gibt es Digital Signage ohne monatliche Kosten?</summary><p>Ja. ShowCube Light bezahlst du einmal, neue Inhalte bringst du per USB-Stick. Einige andere Anbieter haben kostenlose Tarife, meist für einen einzelnen Bildschirm und mit weniger Funktionen.</p></details>
+    <details><summary>Wie viel Strom braucht ein Bildschirm im Laden?</summary><p>Ein Fernseher mit 100 Watt, der an 26 Tagen im Monat 10 Stunden läuft, braucht 26 Kilowattstunden. Bei 30 Cent pro Kilowattstunde sind das 7,80 € im Monat. Ein heller Schaufenster-Bildschirm braucht oft mehr als das Doppelte.</p></details>
+    <details><summary>Sind die Preise mit oder ohne Mehrwertsteuer?</summary><p>Alle Preise auf dieser Seite sind netto, also zuzüglich Mehrwertsteuer. Der Rechner zeigt die Summe zusätzlich mit 19 % Mehrwertsteuer.</p></details>
+  </section>
+
+  <div class="schluss">
+    <div><h2>Probier es in deinem Laden aus</h2><p>ShowCube startet gerade mit den ersten Pilotbetrieben. Frag eine Testbox an oder sieh dir die Demo an.</p></div>
+    <a class="knopf" href="kontakt.html?thema=testbox">Testbox anfragen</a>
+  </div>
+</div>
+</main>
+<footer class="fuss"><div class="wrap"><span>© 2026 ShowCube</span><a href="./">Startseite</a><a href="kontakt.html">Kontakt</a><a href="impressum.html">Impressum</a><a href="datenschutz.html">Datenschutz</a></div></footer>
+<script>
+(function () {
+  // Alle Preise netto in Euro. ShowCube: dieselben Zahlen wie im Bereich „Preise“ der Startseite.
+  var SC = { light: 199, monat: 12, jahr: 120, box: 99 };
+  // Summe für n Bildschirme über j Jahre (Software und günstigstes eigenes Gerät). Stand und Quellen: docs/preisseite.md
+  var ANBIETER = {
+    light: function (n) { return n * SC.light; },
+    cloud: function (n, j) { return n * Math.min(SC.monat * 12 * j, SC.box + SC.jahr * j); },
+    oohlemon: function (n, j) { return (n - 1) * 3.9 * 12 * j + n * 89; },
+    yodeck: function (n, j) { return n === 1 ? 85 : n * 8 * 12 * j; },
+    optisigns: function (n, j) { return n * 7.5 * 12 * j; },
+    signaz: function (n, j) { return n * (n >= 25 ? 8 : n >= 10 ? 9 : 10) * 12 * j + n * 239; },
+    viewneo: function (n, j) { return n === 1 ? 250 : n * 180 * j + n * 250; }
+  };
+  var form = document.querySelector('.rechner form'), f = form.elements;
+  var vzahl = document.getElementById('v-zahl'), tabelle = document.querySelector('.vergleich tbody');
+  var id = function (x) { return document.getElementById(x); };
+  function euro(x) {
+    x = Math.round(x * 100) / 100;
+    var c = x % 1 ? 2 : 0;
+    return x.toLocaleString('de-DE', { minimumFractionDigits: c, maximumFractionDigits: c, useGrouping: true }) + '\u00a0€';
+  }
+  function menge(n) { return n + (n === 1 ? ' Bildschirm' : ' Bildschirme'); }
+  function wert(feld) { var x = parseFloat(String(feld.value).replace(',', '.')); return isFinite(x) ? Math.min(Math.max(x, +feld.min || 0), +feld.max) : (+feld.min || 0); }
+  var n = 3;
+
+  function rechnen() {
+    var cloud = f.paket.value === 'cloud', art = f.zahlung.value, neu = f.tv.value === 'neu', strom = f.strom.checked, j = +f.jahre.value, m = 12 * j;
+    form.querySelector('[data-nur="cloud"]').hidden = !cloud;
+    form.querySelector('[data-nur="neu"]').hidden = !neu;
+    form.querySelector('[data-nur="strom"]').hidden = !strom;
+
+    var posten = [], einmalig = 0, monat = 0;
+    if (!cloud) { einmalig += n * SC.light; posten.push([n + ' × ShowCube Light mit Box, ab ' + euro(SC.light), n * SC.light]); }
+    else {
+      var box = art === 'fest' ? 0 : n * SC.box;
+      einmalig += box;
+      posten.push([n + ' × ShowCube-Box' + (art === 'fest' ? ', bei 24 Monaten kostenlos' : ' zu ' + euro(SC.box)), box]);
+      if (art === 'jahr') { monat += n * SC.jahr / 12; posten.push(['ShowCube Cloud, ' + n + ' × ' + euro(SC.jahr) + ' × ' + j + ' Jahre', n * SC.jahr * j]); }
+      else { monat += n * SC.monat; posten.push(['ShowCube Cloud, ' + n + ' × ' + euro(SC.monat) + ' × ' + m + ' Monate', n * SC.monat * m]); }
+    }
+    if (neu) { var tv = wert(f.tvpreis); einmalig += n * tv; posten.push([n + ' × Fernseher zu ' + euro(tv), n * tv]); }
+    if (strom) { var s = n * wert(f.watt) / 1000 * wert(f.stunden) * wert(f.tage) * wert(f.cent) / 100; monat += s; posten.push(['Strom, geschätzt', s * m]); }
+    var summe = einmalig + monat * m;
+
+    id('e-titel').textContent = menge(n) + ', ' + j + ' Jahre, insgesamt';
+    id('e-summe').textContent = (cloud ? '' : 'ab ') + euro(summe);
+    id('e-brutto').textContent = 'netto, mit 19 % MwSt. sind es ' + (cloud ? '' : 'ab ') + euro(summe * 1.19);
+    id('e-einmalig').textContent = (cloud ? '' : 'ab ') + euro(einmalig);
+    id('e-monat').textContent = euro(monat);
+    id('e-posten').replaceChildren.apply(id('e-posten'), posten.map(function (p) {
+      var li = document.createElement('li'), a = document.createElement('span'), b = document.createElement('b');
+      a.textContent = p[0]; b.textContent = euro(p[1]); li.append(a, b); return li;
+    }));
+
+    // Vergleich: gleiche Anzahl, gleicher Zeitraum, günstigste Summe zuerst.
+    id('v-anzahl').textContent = menge(n); id('v-jahre').textContent = j + ' Jahre';
+    var zeilen = Array.prototype.map.call(tabelle.rows, function (tr) { return { tr: tr, summe: ANBIETER[tr.dataset.a](n, j) }; });
+    var groesste = Math.max.apply(null, zeilen.map(function (z) { return z.summe; }));
+    zeilen.sort(function (a, b) { return a.summe - b.summe; }).forEach(function (z) {
+      z.tr.querySelector('.geld b').textContent = euro(z.summe);
+      z.tr.querySelector('.balken').style.width = Math.round(z.summe / groesste * 100) + '%';
+      tabelle.append(z.tr);
+    });
+  }
+  function anzahl(x, quelle) {
+    if (!isFinite(x)) return; // Feld gerade leer: beim Tippen nichts verändern.
+    n = Math.min(Math.max(Math.round(x), 1), 50);
+    [f.anzahl, f.regler, vzahl].forEach(function (e) { if (e !== quelle) e.value = n; });
+    rechnen();
+  }
+  [f.anzahl, f.regler, vzahl].forEach(function (e) {
+    e.addEventListener('input', function (ev) { ev.stopPropagation(); anzahl(parseFloat(e.value), e); });
+    e.addEventListener('change', function () { e.value = n; });
+  });
+  document.querySelectorAll('[data-schritt]').forEach(function (b) { b.addEventListener('click', function () { anzahl(n + +b.dataset.schritt); }); });
+  form.addEventListener('input', rechnen);
+  form.addEventListener('submit', function (e) { e.preventDefault(); });
+  rechnen();
+})();
+</script>
+</body>
+</html>
