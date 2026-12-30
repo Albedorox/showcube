@@ -6,7 +6,7 @@ const summe = (page: Page) => page.locator('#e-summe');
 const waehle = (page: Page, text: string) => page.locator('.wahl label', { hasText: text }).click();
 /** Zeilen des Vergleichs von oben nach unten: [Kürzel, Summe]. */
 const vergleich = (page: Page) => page.locator('.vergleich tbody tr').evaluateAll(z =>
-  z.map(tr => [(tr as HTMLElement).dataset.a, tr.querySelector('.geld b')!.textContent!.replace(/\s/g, ' ')]));
+  z.filter(tr => !(tr as HTMLElement).hidden).map(tr => [(tr as HTMLElement).dataset.a, tr.querySelector('.geld b')!.textContent!.replace(/\s/g, ' ')]));
 
 test.describe('Preisseite', () => {
   test('von der Startseite kommt man zum Rechner', async ({ page }) => {
@@ -61,6 +61,45 @@ test.describe('Preisseite', () => {
     await expect(summe(page)).toHaveText('ab 2.334 €');
   });
 
+  test('Gemischt: ein Teil Cloud, der Rest Light, im Rechner und im Vergleich', async ({ page }) => {
+    await page.goto('preise.html');
+    await expect(page.getByLabel('Davon per Handy')).toBeHidden();
+    await waehle(page, 'Gemischt');
+    // 1 × Cloud 432 € + 2 × Light 398 €.
+    await expect(summe(page)).toHaveText('ab 830 €');
+    await expect(page.locator('#e-posten li')).toHaveCount(3);
+    await page.getByLabel('Davon per Handy').fill('2');
+    await expect(summe(page)).toHaveText('ab 1.063 €');
+    await expect(page.locator('#v-mix')).toHaveText('2 × Cloud, 1 × Light');
+    expect(await vergleich(page)).toContainEqual(['mix', '1.063 €']);
+    // Mehr Cloud als Bildschirme geht nicht: mindestens einer bleibt Light.
+    await page.getByLabel('Davon per Handy').fill('9');
+    await expect(page.locator('#v-mix')).toHaveText('2 × Cloud, 1 × Light');
+    // Bei einem Bildschirm gibt es nichts zu mischen.
+    await page.getByLabel('Wie viele Bildschirme?').fill('1');
+    await expect(page.getByLabel('Davon per Handy')).toBeHidden();
+    await expect(page.locator('.vergleich [data-a="mix"]')).toBeHidden();
+    await expect(summe(page)).toHaveText('432 €');
+  });
+
+  test('„Wann ShowCube günstiger ist“ nennt dieselben Summen wie der Vergleich', async ({ page }) => {
+    await page.goto('preise.html');
+    const text = (await page.locator('#vergleich .pruef').innerText()).replace(/\s+/g, ' ');
+    const pruefe = async (n: number, jahre: string, werte: Record<string, string>) => {
+      await waehle(page, jahre);
+      await page.getByLabel('Bildschirme', { exact: true }).fill(String(n));
+      const liste = Object.fromEntries(await vergleich(page));
+      for (const [a, w] of Object.entries(werte)) { expect(liste[a], a).toBe(w); expect(text).toContain(w); }
+    };
+    await pruefe(3, '5 Jahre', { light: '597 €', yodeck: '1.440 €' });
+    await pruefe(5, '3 Jahre', { mix: '1.228 €', yodeck: '1.440 €', optisigns: '1.350 €' });
+    await pruefe(3, '3 Jahre', { cloud: '1.296 €', signaz: '1.797 €', viewneo: '2.370 €' });
+    // Nach zwei Jahren ist Light noch teurer als Yodeck und OptiSigns, nach drei günstiger.
+    await pruefe(3, '2 Jahre', {});
+    const zwei = (await vergleich(page)).map(z => z[0]);
+    expect(zwei.indexOf('light')).toBeGreaterThan(zwei.indexOf('yodeck'));
+  });
+
   test('Rechner bleibt bei unsinnigen Eingaben heil', async ({ page }) => {
     await page.goto('preise.html');
     const feld = page.getByLabel('Wie viele Bildschirme?');
@@ -78,13 +117,13 @@ test.describe('Preisseite', () => {
 
   test('Vergleich rechnet mit derselben Anzahl und sortiert nach Summe', async ({ page }) => {
     await page.goto('preise.html');
-    expect(await vergleich(page)).toEqual([['oohlemon', '547,80 €'], ['light', '597 €'], ['optisigns', '810 €'], ['yodeck', '864 €'],
+    expect(await vergleich(page)).toEqual([['oohlemon', '547,80 €'], ['light', '597 €'], ['optisigns', '810 €'], ['mix', '830 €'], ['yodeck', '864 €'],
       ['cloud', '1.296 €'], ['signaz', '1.797 €'], ['viewneo', '2.370 €']]);
     // Zehn Bildschirme: Mengenpreis bei Signaz (9 €), Rechner oben zieht mit.
     await page.getByLabel('Bildschirme', { exact: true }).fill('10');
     await expect(page.locator('#v-anzahl')).toHaveText('10 Bildschirme');
     await expect(summe(page)).toHaveText('4.320 €');
-    expect(await vergleich(page)).toEqual([['light', '1.990 €'], ['oohlemon', '2.153,60 €'], ['optisigns', '2.700 €'], ['yodeck', '2.880 €'],
+    expect(await vergleich(page)).toEqual([['light', '1.990 €'], ['oohlemon', '2.153,60 €'], ['mix', '2.223 €'], ['optisigns', '2.700 €'], ['yodeck', '2.880 €'],
       ['cloud', '4.320 €'], ['signaz', '5.630 €'], ['viewneo', '7.900 €']]);
     // Ein Bildschirm: kostenlose Tarife zählen, wenn es sie ohne Anbieter-Logo gibt.
     await page.getByLabel('Bildschirme', { exact: true }).fill('1');

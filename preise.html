@@ -111,6 +111,7 @@ td small, th small { display: block; font-weight: 400; font-size: 14.5px; color:
 .vkopf .sub { margin: 0; }
 .vkopf .zahl input { width: 64px; }
 .vkopf .zahl .feldname { margin: 0; font-size: 15px; }
+.zwischen { margin: 44px 0 14px; font: 700 24px/1.25 var(--font-display); }
 .passt { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 30px; }
 .passt .karte { padding: 24px; }
 .passt h3 { margin: 0 0 10px; font: 700 20px/1.3 var(--font-display); }
@@ -180,10 +181,12 @@ details p { margin: 0 0 20px; color: var(--muted); max-width: 44em; }
       </div>
       <fieldset>
         <legend>Wie willst du Inhalte ändern?</legend>
-        <div class="wahl zwei">
+        <div class="wahl drei">
           <label><input type="radio" name="paket" value="cloud" checked>Per Handy <small>ShowCube Cloud, von überall und sofort</small></label>
-          <label><input type="radio" name="paket" value="light">Per USB-Stick <small>ShowCube Light, ohne Internet und ohne Abo</small></label>
+          <label><input type="radio" name="paket" value="light">Per USB-Stick <small>ShowCube Light, ohne Internet, ohne Abo</small></label>
+          <label><input type="radio" name="paket" value="mix">Gemischt <small>Cloud nur, wo sich oft etwas ändert</small></label>
         </div>
+        <label class="mitfeld" data-nur="mix" hidden>Davon per Handy, der Rest per USB-Stick <input name="davon" type="number" inputmode="numeric" min="1" max="49" value="1"></label>
       </fieldset>
       <fieldset data-nur="cloud">
         <legend>Wie willst du zahlen?</legend>
@@ -269,17 +272,25 @@ details p { margin: 0 0 20px; color: var(--muted); max-width: 44em; }
       <table class="vergleich">
         <thead><tr><th scope="col">Anbieter</th><th scope="col">Software pro Bildschirm</th><th scope="col">Abspielgerät</th><th scope="col">Gut zu wissen</th><th scope="col">Summe</th></tr></thead>
         <tbody>
-          <tr data-a="oohlemon"><th scope="row"><a href="https://oohlemon.com/en/pricing" rel="nofollow noopener">OOHLEMON</a> <small>Standard</small></th><td data-t="Software pro Bildschirm">3,90 € im Monat</td><td data-t="Abspielgerät">89 €</td><td data-t="Gut zu wissen">Der erste Bildschirm ist kostenlos. Monatlich kündbar. Canva, Social Media und Schnittstellen gibt es im Pro-Paket für 12 € im Monat.</td><td class="geld" data-t="Summe"><b>547,80 €</b><i class="balken" style="width:23%"></i></td></tr>
+          <tr data-a="oohlemon"><th scope="row"><a href="https://oohlemon.com/en/pricing" rel="nofollow noopener">OOHLEMON</a> <small>Standard</small></th><td data-t="Software pro Bildschirm">3,90 € im Monat</td><td data-t="Abspielgerät">89 €</td><td data-t="Gut zu wissen">Der erste Bildschirm ist kostenlos. Monatlich kündbar. Eigenes Branding ohne OOHLEMON-Logo, Canva und Schnittstellen gibt es im Pro-Paket für 12 € im Monat.</td><td class="geld" data-t="Summe"><b>547,80 €</b><i class="balken" style="width:23%"></i></td></tr>
           <tr data-a="light" class="wir"><th scope="row">ShowCube Light</th><td data-t="Software pro Bildschirm">keine laufenden Kosten</td><td data-t="Abspielgerät">ab 199 €, Software enthalten</td><td data-t="Gut zu wissen">Läuft komplett ohne Internet. Neue Inhalte kommen per USB-Stick, nicht aus der Ferne.</td><td class="geld" data-t="Summe"><b>597 €</b><i class="balken" style="width:25%"></i></td></tr>
           <tr data-a="optisigns"><th scope="row"><a href="https://www.optisigns.com/pricing" rel="nofollow noopener">OptiSigns</a> <small>Standard</small></th><td data-t="Software pro Bildschirm">8,50 € im Monat <small>7,50 € bei Jahreszahlung</small></td><td data-t="Abspielgerät">kommt dazu <small>kein Euro-Preis auf der Preisseite</small></td><td data-t="Gut zu wissen">Bis 3 Bildschirme gibt es einen kostenlosen Tarif, dann mit OptiSigns-Logo auf dem Bildschirm.</td><td class="geld" data-t="Summe"><b>810 €</b><small>ohne Abspielgerät</small><i class="balken" style="width:34%"></i></td></tr>
+          <tr data-a="mix" class="wir"><th scope="row">ShowCube gemischt <small id="v-mix">1 × Cloud, 2 × Light</small></th><td data-t="Software pro Bildschirm">Cloud 12 € im Monat <small>Light ohne laufende Kosten</small></td><td data-t="Abspielgerät">Light ab 199 € <small>Cloud bei 24 Monaten kostenlos</small></td><td data-t="Gut zu wissen">Cloud für den Bildschirm, der sich oft ändert. Die anderen bekommen neue Inhalte per USB-Stick.</td><td class="geld" data-t="Summe"><b>830 €</b><i class="balken" style="width:35%"></i></td></tr>
           <tr data-a="yodeck"><th scope="row"><a href="https://www.yodeck.com/pricing/" rel="nofollow noopener">Yodeck</a> <small>Basic</small></th><td data-t="Software pro Bildschirm">8 € im Monat</td><td data-t="Abspielgerät">85 € <small>bei Jahreszahlung kostenlos</small></td><td data-t="Gut zu wissen">Ein einzelner Bildschirm ist kostenlos. Ab dem zweiten zahlst du für alle.</td><td class="geld" data-t="Summe"><b>864 €</b><i class="balken" style="width:36%"></i></td></tr>
-          <tr data-a="cloud" class="wir"><th scope="row">ShowCube Cloud</th><td data-t="Software pro Bildschirm">12 € im Monat <small>10 € bei Jahreszahlung</small></td><td data-t="Abspielgerät">99 € <small>bei 24 Monaten kostenlos</small></td><td data-t="Gut zu wissen">Ändern per Handy, Vorlagen, Zeitplan, Fernwartung und Ausfall-Meldung sind enthalten.</td><td class="geld" data-t="Summe"><b>1.296 €</b><i class="balken" style="width:55%"></i></td></tr>
+          <tr data-a="cloud" class="wir"><th scope="row">ShowCube Cloud</th><td data-t="Software pro Bildschirm">12 € im Monat <small>10 € bei Jahreszahlung</small></td><td data-t="Abspielgerät">99 € <small>bei 24 Monaten kostenlos</small></td><td data-t="Gut zu wissen">Ändern per Handy, Vorlagen, Zeitplan, Fernwartung und der Online-Status jedes Bildschirms sind enthalten.</td><td class="geld" data-t="Summe"><b>1.296 €</b><i class="balken" style="width:55%"></i></td></tr>
           <tr data-a="signaz"><th scope="row"><a href="https://www.signaz.de/preise/" rel="nofollow noopener">Signaz</a> <small>Bildschirm-Lizenz</small></th><td data-t="Software pro Bildschirm">10 € im Monat <small>ab 10 Bildschirmen 9 €, ab 25 Bildschirmen 8 €</small></td><td data-t="Abspielgerät">239 €</td><td data-t="Gut zu wissen">Alle Funktionen in einem Tarif, Mindestlaufzeit ein Monat. Signaz zeigt Preise mit Mehrwertsteuer, hier stehen sie netto.</td><td class="geld" data-t="Summe"><b>1.797 €</b><i class="balken" style="width:76%"></i></td></tr>
           <tr data-a="viewneo"><th scope="row"><a href="https://www.viewneo.com/pricing" rel="nofollow noopener">viewneo</a> <small>Professional</small></th><td data-t="Software pro Bildschirm">18 € im Monat <small>15 € bei Jahreszahlung</small></td><td data-t="Abspielgerät">250 €</td><td data-t="Gut zu wissen">Ein einzelner Bildschirm ist mit kleinerem Umfang kostenlos. Erweiterungen kosten extra.</td><td class="geld" data-t="Summe"><b>2.370 €</b><i class="balken" style="width:100%"></i></td></tr>
         </tbody>
       </table>
     </div>
-    <p class="klein">Stand: 30. Dezember 2026, laut den öffentlichen Preisseiten der Anbieter (Links in der Tabelle). Wir rechnen jeweils mit dem kleinsten bezahlten Tarif, der günstigsten Zahlweise und dem günstigsten eigenen Abspielgerät. Bei einem einzelnen Bildschirm zählt der kostenlose Tarif, wenn es ihn ohne Anbieter-Logo gibt. Der Umfang der Tarife unterscheidet sich, und manche Anbieter laufen auch auf vorhandenen Geräten, dann entfällt deren Gerätepreis. Schreibt ein Anbieter nichts zur Mehrwertsteuer, nehmen wir seinen Preis als Nettopreis. Preise können sich ändern. Stimmt etwas nicht mehr? <a href="kontakt.html?thema=frage">Schreib uns</a>, wir korrigieren es.</p>
+    <p class="klein">Stand: 30. Dezember 2026, laut den öffentlichen Preisseiten der Anbieter (Links in der Tabelle). Wir rechnen jeweils mit dem kleinsten bezahlten Tarif, der günstigsten Zahlweise und dem günstigsten eigenen Abspielgerät. Bei einem einzelnen Bildschirm zählt bei OOHLEMON, Yodeck und viewneo das kostenlose Angebot. Bei OptiSigns nehmen wir den bezahlten Tarif, weil der kostenlose das Anbieter-Logo zeigt. Der Umfang der Tarife unterscheidet sich, und manche Anbieter laufen auch auf vorhandenen Geräten, dann entfällt deren Gerätepreis. Schreibt ein Anbieter nichts zur Mehrwertsteuer, nehmen wir seinen Preis als Nettopreis. Preise können sich ändern. Stimmt etwas nicht mehr? <a href="kontakt.html?thema=frage">Schreib uns</a>, wir korrigieren es.</p>
+
+    <h3 class="zwischen">Wann ShowCube günstiger ist</h3>
+    <ul class="pruef">
+      <li><b>Light ab dem dritten Jahr</b><span>Ab zwei Bildschirmen ist Light nach gut zwei Jahren günstiger als die bezahlten Tarife von Yodeck und OptiSigns. Nach fünf Jahren zahlst du für 3 Bildschirme 597 € statt 1.440 € bei Yodeck. Dafür bringst du neue Inhalte per USB-Stick.</span></li>
+      <li><b>Cloud nur dort, wo du sie brauchst</b><span>Ändert sich nur ein Bildschirm oft, nimmst du für ihn Cloud und für die anderen Light. Bei 5 Bildschirmen sind das in drei Jahren 1.228 € statt 1.440 € bei Yodeck und 1.350 € bei OptiSigns.</span></li>
+      <li><b>Cloud mit 24 Monaten Laufzeit</b><span>Die Box ist kostenlos. Bei Signaz und viewneo kommt das Gerät dazu. Deshalb kosten 3 Bildschirme in drei Jahren 1.296 € statt 1.797 € bei Signaz und 2.370 € bei viewneo.</span></li>
+    </ul>
 
     <div class="passt">
       <div class="karte"><h3>ShowCube passt gut, wenn …</h3><ul><li>du eine fertige Box anstecken und nichts installieren willst.</li><li>dein Bildschirm selten wechselt und du keine monatlichen Kosten willst.</li><li>du Vorlagen für Speisekarte, Angebote oder Immobilien brauchst.</li><li>du jemanden willst, der dir beim Einrichten hilft.</li></ul></div>
@@ -293,7 +304,7 @@ details p { margin: 0 0 20px; color: var(--muted); max-width: 44em; }
     <p class="sub">Der Preis pro Monat ist nur ein Teil. Mit diesen Fragen findest du den Rest, bevor du unterschreibst. Rechts steht unsere Antwort.</p>
     <ul class="pruef">
       <li><b>Ist das Abspielgerät dabei?</b><span>Bei ShowCube Light ja. Bei Cloud kostet die Box 99 € und ist bei 24 Monaten Laufzeit kostenlos.</span></li>
-      <li><b>Welche Funktionen kosten extra?</b><span>Vorlagen, Zeitplan, eigene Bilder und Videos sind in Light und Cloud enthalten. Fernwartung und Ausfall-Meldung gehören zu Cloud.</span></li>
+      <li><b>Welche Funktionen kosten extra?</b><span>Vorlagen, Zeitplan, eigene Bilder und Videos sind in Light und Cloud enthalten. Fernwartung und der Online-Status jedes Bildschirms gehören zu Cloud.</span></li>
       <li><b>Was passiert, wenn das Internet ausfällt?</b><span>Die Inhalte liegen auf der Box und laufen weiter. Internet braucht Cloud nur, um Änderungen abzuholen.</span></li>
       <li><b>Wer richtet den Bildschirm ein?</b><span>Du selbst mit fertigen Vorlagen oder wir zum Festpreis, den du vorher kennst.</span></li>
       <li><b>Ist der Preis netto oder brutto?</b><span>Unsere Preise sind netto. Der Rechner oben zeigt dir beide Summen.</span></li>
@@ -324,6 +335,8 @@ details p { margin: 0 0 20px; color: var(--muted); max-width: 44em; }
   // Summe für n Bildschirme über j Jahre (Software und günstigstes eigenes Gerät). Stand und Quellen: docs/preisseite.md
   var ANBIETER = {
     light: function (n) { return n * SC.light; },
+    // Gemischt: ein Teil Cloud (Feld „Davon per Handy“, sonst 1), der Rest Light. Erst ab zwei Bildschirmen sinnvoll.
+    mix: function (n, j) { var k = davon(); return ANBIETER.cloud(k, j) + ANBIETER.light(n - k); },
     cloud: function (n, j) { return n * Math.min(SC.monat * 12 * j, SC.box + SC.jahr * j); },
     oohlemon: function (n, j) { return (n - 1) * 3.9 * 12 * j + n * 89; },
     yodeck: function (n, j) { return n === 1 ? 85 : n * 8 * 12 * j; },
@@ -342,30 +355,34 @@ details p { margin: 0 0 20px; color: var(--muted); max-width: 44em; }
   function menge(n) { return n + (n === 1 ? ' Bildschirm' : ' Bildschirme'); }
   function wert(feld) { var x = parseFloat(String(feld.value).replace(',', '.')); return isFinite(x) ? Math.min(Math.max(x, +feld.min || 0), +feld.max) : (+feld.min || 0); }
   var n = 3;
+  function davon() { return n < 2 ? 1 : Math.min(Math.round(wert(f.davon)) || 1, n - 1); }
 
   function rechnen() {
-    var cloud = f.paket.value === 'cloud', art = f.zahlung.value, neu = f.tv.value === 'neu', strom = f.strom.checked, j = +f.jahre.value, m = 12 * j;
-    form.querySelector('[data-nur="cloud"]').hidden = !cloud;
+    var paket = f.paket.value, art = f.zahlung.value, neu = f.tv.value === 'neu', strom = f.strom.checked, j = +f.jahre.value, m = 12 * j;
+    // c Bildschirme mit Cloud, l mit Light. Light gibt es „ab“ 199 €, deshalb steht das dann auch vor der Summe.
+    var c = paket === 'light' ? 0 : paket === 'mix' ? davon() : n, l = n - c, ab = l ? 'ab ' : '';
+    form.querySelector('[data-nur="cloud"]').hidden = !c;
+    form.querySelector('[data-nur="mix"]').hidden = paket !== 'mix' || n < 2;
     form.querySelector('[data-nur="neu"]').hidden = !neu;
     form.querySelector('[data-nur="strom"]').hidden = !strom;
 
     var posten = [], einmalig = 0, monat = 0;
-    if (!cloud) { einmalig += n * SC.light; posten.push([n + ' × ShowCube Light mit Box, ab ' + euro(SC.light), n * SC.light]); }
-    else {
-      var box = art === 'fest' ? 0 : n * SC.box;
+    if (l) { einmalig += l * SC.light; posten.push([l + ' × ShowCube Light mit Box, ab ' + euro(SC.light), l * SC.light]); }
+    if (c) {
+      var box = art === 'fest' ? 0 : c * SC.box;
       einmalig += box;
-      posten.push([n + ' × ShowCube-Box' + (art === 'fest' ? ', bei 24 Monaten kostenlos' : ' zu ' + euro(SC.box)), box]);
-      if (art === 'jahr') { monat += n * SC.jahr / 12; posten.push(['ShowCube Cloud, ' + n + ' × ' + euro(SC.jahr) + ' × ' + j + ' Jahre', n * SC.jahr * j]); }
-      else { monat += n * SC.monat; posten.push(['ShowCube Cloud, ' + n + ' × ' + euro(SC.monat) + ' × ' + m + ' Monate', n * SC.monat * m]); }
+      posten.push([c + ' × ShowCube-Box' + (art === 'fest' ? ', bei 24 Monaten kostenlos' : ' zu ' + euro(SC.box)), box]);
+      if (art === 'jahr') { monat += c * SC.jahr / 12; posten.push(['ShowCube Cloud, ' + c + ' × ' + euro(SC.jahr) + ' × ' + j + ' Jahre', c * SC.jahr * j]); }
+      else { monat += c * SC.monat; posten.push(['ShowCube Cloud, ' + c + ' × ' + euro(SC.monat) + ' × ' + m + ' Monate', c * SC.monat * m]); }
     }
     if (neu) { var tv = wert(f.tvpreis); einmalig += n * tv; posten.push([n + ' × Fernseher zu ' + euro(tv), n * tv]); }
     if (strom) { var s = n * wert(f.watt) / 1000 * wert(f.stunden) * wert(f.tage) * wert(f.cent) / 100; monat += s; posten.push(['Strom, geschätzt', s * m]); }
     var summe = einmalig + monat * m;
 
     id('e-titel').textContent = menge(n) + ', ' + j + ' Jahre, insgesamt';
-    id('e-summe').textContent = (cloud ? '' : 'ab ') + euro(summe);
-    id('e-brutto').textContent = 'netto, mit 19 % MwSt. sind es ' + (cloud ? '' : 'ab ') + euro(summe * 1.19);
-    id('e-einmalig').textContent = (cloud ? '' : 'ab ') + euro(einmalig);
+    id('e-summe').textContent = ab + euro(summe);
+    id('e-brutto').textContent = 'netto, mit 19 % MwSt. sind es ' + ab + euro(summe * 1.19);
+    id('e-einmalig').textContent = ab + euro(einmalig);
     id('e-monat').textContent = euro(monat);
     id('e-posten').replaceChildren.apply(id('e-posten'), posten.map(function (p) {
       var li = document.createElement('li'), a = document.createElement('span'), b = document.createElement('b');
@@ -374,6 +391,8 @@ details p { margin: 0 0 20px; color: var(--muted); max-width: 44em; }
 
     // Vergleich: gleiche Anzahl, gleicher Zeitraum, günstigste Summe zuerst.
     id('v-anzahl').textContent = menge(n); id('v-jahre').textContent = j + ' Jahre';
+    tabelle.querySelector('[data-a="mix"]').hidden = n < 2;
+    id('v-mix').textContent = davon() + ' × Cloud, ' + (n - davon()) + ' × Light';
     var zeilen = Array.prototype.map.call(tabelle.rows, function (tr) { return { tr: tr, summe: ANBIETER[tr.dataset.a](n, j) }; });
     var groesste = Math.max.apply(null, zeilen.map(function (z) { return z.summe; }));
     zeilen.sort(function (a, b) { return a.summe - b.summe; }).forEach(function (z) {
