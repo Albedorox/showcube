@@ -91,13 +91,13 @@ test.describe('Preisseite', () => {
       const liste = Object.fromEntries(await vergleich(page));
       for (const [a, w] of Object.entries(werte)) { expect(liste[a], a).toBe(w); expect(text).toContain(w); }
     };
-    await pruefe(3, '5 Jahre', { light: '597 €', yodeck: '1.440 €' });
-    await pruefe(5, '3 Jahre', { mix: '1.228 €', yodeck: '1.440 €', optisigns: '1.350 €' });
+    await pruefe(3, '5 Jahre', { light: '597 €', oohlemon: '735 €' });
+    expect((await vergleich(page))[0][0], 'Light ist nach fünf Jahren am günstigsten').toBe('light');
+    await pruefe(5, '3 Jahre', { mix: '1.228 €', yodeck: '1.440 €', optisigns: '1.350 €', oohlemon: '1.006,60 €' });
     await pruefe(3, '3 Jahre', { cloud: '1.296 €', signaz: '1.797 €', viewneo: '2.370 €' });
-    // Nach zwei Jahren ist Light noch teurer als Yodeck und OptiSigns, nach drei günstiger.
-    await pruefe(3, '2 Jahre', {});
-    const zwei = (await vergleich(page)).map(z => z[0]);
-    expect(zwei.indexOf('light')).toBeGreaterThan(zwei.indexOf('yodeck'));
+    // Wo andere günstiger sind, steht es dabei: Im dritten Fall liegen genau diese drei vor ShowCube Cloud.
+    const reihe = (await vergleich(page)).map(z => z[0]);
+    expect(reihe.slice(0, reihe.indexOf('cloud')).filter(a => !['light', 'mix'].includes(a!))).toEqual(['oohlemon', 'optisigns', 'yodeck']);
   });
 
   test('Rechner bleibt bei unsinnigen Eingaben heil', async ({ page }) => {
