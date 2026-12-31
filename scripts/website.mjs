@@ -1,7 +1,7 @@
 // Stellt die Website für Hostinger zusammen: genau die Dateien, die online gehören, im Ordner website/.
 // Aufruf: node scripts/website.mjs stage|prod [zielordner]
 // - Mit dabei: index.html, sitemap.xml, assets/, release/ (fertige Apps aus `npm run build`), pwa/icon.svg (Favicon),
-//   Impressum, Datenschutz und das Kontaktformular (kontakt.html, kontakt.php schickt die Mail).
+//   Preisseite (preise.html), Impressum, Datenschutz und das Kontaktformular (kontakt.html, kontakt.php schickt die Mail).
 // - Nicht dabei: Quellcode, tests/, hardware/ (Gehäuse-CAD), docs/, supabase/, node_modules/.
 // - Dazu .htaccess (www-Umleitung, Zwischenspeicher, Dateitypen, Sicherheits-Header), robots.txt und version.txt mit dem Git-Stand.
 // - Jede Seite bekommt ihre Sicherheitsregel (Content-Security-Policy mit Prüfsummen der Skripte, scripts/csp.mjs).
@@ -17,7 +17,7 @@ import { cspAusSeite, cspEinsetzen } from './csp.mjs';
 
 export const ADRESSEN = { stage: 'https://stage.showcube.de/', prod: 'https://showcube.de/' };
 export const DATEIEN = ['index.html', 'sitemap.xml', 'assets', 'release', 'pwa/icon.svg',
-  'impressum.html', 'datenschutz.html', 'kontakt.html', 'kontakt.php'];
+  'preise.html', 'impressum.html', 'datenschutz.html', 'kontakt.html', 'kontakt.php'];
 
 /** Was auf showcube.de läuft: 'bald' (Vorschaltseite bald/index.html) oder 'startseite'. Steht in website.json. */
 export async function prodSeite() {
@@ -41,7 +41,9 @@ export async function website(umgebung, ziel, { seite } = {}) {
   if (bald) {
     // Vorschaltseite statt Startseite. Die Apps unter release/ bleiben erreichbar (Box-Skript, Piloten), sind aber nirgends verlinkt.
     await cp(resolve(root, 'bald/index.html'), resolve(ziel, 'index.html'));
+    // Die Preisseite gehört zur vollen Startseite und geht erst mit ihr online.
     await rm(resolve(ziel, 'sitemap.xml'));
+    await rm(resolve(ziel, 'preise.html'));
   }
   if (stage) {
     // Vorschau der Vorschaltseite unter stage.showcube.de/bald/

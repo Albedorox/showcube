@@ -5,7 +5,7 @@
 import { test, expect } from './hilfen';
 
 const SEITEN = ['release/panel.html', 'release/player.html', 'release/designer.html', 'release/bericht.html', 'release/konfigurator.html',
-  'index.html', 'kontakt.html', 'impressum.html'];
+  'index.html', 'preise.html', 'kontakt.html', 'impressum.html'];
 
 test.describe('Sicherheitsregel gegen eingeschleuste Skripte', () => {
   for (const pfad of SEITEN) {
