@@ -230,6 +230,12 @@ bei der Einrichtung einmal online starten. Später lässt sich das mit einer Wer
   (`supabase functions deploy --use-api`, kein Docker nötig). Sie braucht das Secret `ANTHROPIC_API_KEY`, gesetzt unter
   **Edge Functions → Secrets** im Dashboard. Anleitung, Kosten und Optionen: [vorlage-aus-bild.md](vorlage-aus-bild.md).
 
+## Ausfall-Meldung
+
+Fällt ein Bildschirm aus, schickt der Server E-Mail und Push. Prüfung per `pg_cron`, Versand über die Edge Function
+`ausfall-meldung`. Der Workflow „Backend“ rollt alles mit aus und nutzt das vorhandene Secret `SUPABASE_SMTP_PASSWORT`.
+Ablauf, Regeln und Hilfe bei Problemen: [ausfall-meldung.md](ausfall-meldung.md).
+
 ## Lokal entwickeln
 
 Braucht Docker.
@@ -237,6 +243,7 @@ Braucht Docker.
 ```
 npm run backend:start     # lokaler Supabase-Server, zeigt URL und Publishable key
 npm run backend:test      # 23 Prüfungen: Koppeln und Sperren, Veröffentlichen, Befehle, fremde Daten gesperrt, KI, Bericht-Siegel, Wachhalten
+                          # dazu 15 Prüfungen der Ausfall-Meldung mit nachgestelltem Postfach und Push-Dienst
 VITE_SUPABASE_URL=http://127.0.0.1:54321 VITE_SUPABASE_KEY=<publishable key> npm run dev
 ```
 
@@ -244,8 +251,6 @@ Dann `/panel/` und in einem zweiten Fenster `/player/?cloud` öffnen.
 
 ## Was bewusst noch fehlt
 
-- **Ausfall-Meldung und Push** (Schritt 2): `bildschirme.zuletzt` ist schon da. Fehlt ein Job, der
-  regelmäßig nachsieht, und der Versand per E-Mail und Web-Push.
 - **Abrechnung** (Schritt 3): Stripe, erst wenn Piloten zahlen. Der Zahlungsanbieter setzt dann `abos.stufe`.
 - **Aufräumen**: gelöschte Medien bleiben im Speicher liegen. Für die Piloten egal.
 - **Sofort statt alle 10 Sekunden**: Supabase Realtime könnte Befehle in unter einer Sekunde zustellen.

@@ -1,6 +1,6 @@
 # Backend (Supabase) prüfen und ausrollen.
 # - Bei jedem Pull Request, der supabase/ oder das Testskript ändert: lokalen Supabase-Server starten und
-#   scripts/backend-test.mjs durchspielen (Koppeln, Veröffentlichen, Zugriffsregeln).
+#   scripts/backend-test.mjs (Koppeln, Veröffentlichen, Zugriffsregeln) und scripts/ausfall-test.mjs (Ausfall-Meldung) durchspielen.
 # - Auf main: Datenbank-Änderungen (supabase/migrations) und Auth-Einstellungen (supabase/config.toml)
 #   auf das echte Projekt bringen. Läuft erst, wenn die Variable SUPABASE_PROJECT_ID gesetzt ist,
 #   siehe docs/backend.md.
@@ -8,10 +8,10 @@ name: Backend
 
 on:
   pull_request:
-    paths: ['supabase/**', 'scripts/backend-test.mjs', '.github/workflows/backend.yml']
+    paths: ['supabase/**', 'scripts/backend-test.mjs', 'scripts/ausfall-*.mjs', '.github/workflows/backend.yml']
   push:
     branches: [main]
-    paths: ['supabase/**', '.github/workflows/backend.yml']
+    paths: ['supabase/**', 'scripts/ausfall-einrichten.mjs', '.github/workflows/backend.yml']
   workflow_dispatch:
 
 jobs:
@@ -25,6 +25,7 @@ jobs:
       - run: npm ci
       - run: npx supabase start -x studio,imgproxy,edge-runtime,logflare,vector,supavisor,mailpit,postgres-meta,realtime
       - run: node scripts/backend-test.mjs
+      - run: node scripts/ausfall-test.mjs
 
   deploy:
     if: github.event_name != 'pull_request' && vars.SUPABASE_PROJECT_ID != ''
@@ -55,3 +56,11 @@ jobs:
           npx supabase config push --yes
       - name: Edge Functions ausrollen (Vorlage aus Bild, Pro)
         run: npx supabase functions deploy vorlage-aus-bild --use-api --project-ref "${{ vars.SUPABASE_PROJECT_ID }}"
+      - name: Ausfall-Meldung ausrollen (E-Mail und Push, wenn ein Bildschirm ausfällt)
+        env:
+          SUPABASE_SMTP_PASSWORT: ${{ secrets.SUPABASE_SMTP_PASSWORT }}
+          SUPABASE_PROJECT_ID: ${{ vars.SUPABASE_PROJECT_ID }}
+        run: |
+          npx supabase functions deploy ausfall-meldung --use-api --project-ref "$SUPABASE_PROJECT_ID"
+          # Gibt der Function das Postfach-Passwort, danach Adresse und Push-Schlüssel in die Datenbank.
+          node scripts/ausfall-einrichten.mjs

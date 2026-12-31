@@ -43,3 +43,25 @@ async function page(req) {
 }
 
 self.addEventListener('message', e => { if (e.data === 'version') e.source.postMessage({ version: VERSION }); });
+
+// Push von der Ausfall-Meldung (supabase/functions/ausfall-meldung): anzeigen, auch wenn das Panel zu ist.
+// Eine neue Nachricht ersetzt die alte mit gleichem Tag: Nach „offline“ und „wieder da“ steht nur der letzte Stand da.
+self.addEventListener('push', e => {
+  let d = {}; try { d = e.data.json(); } catch (err) { /* leere Nachricht: allgemeiner Text */ }
+  e.waitUntil(self.registration.showNotification(d.titel || 'ShowCube', {
+    body: d.text || 'Bitte im Panel nachsehen.', tag: d.tag || 'showcube', renotify: true, lang: 'de',
+    icon: 'pwa/icon-192.png', data: { url: d.url || 'panel.html#screens' },
+  }));
+});
+// Antippen öffnet das Panel bei den Bildschirmen. Ist es schon offen, kommt es nach vorn.
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  const ziel = new URL(e.notification.data.url, self.registration.scope);
+  if (ziel.origin !== location.origin) return;
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(async alle => {
+    const offen = alle.find(c => new URL(c.url).pathname === ziel.pathname);
+    if (!offen) return self.clients.openWindow(ziel.href);
+    offen.postMessage({ zeige: ziel.hash });
+    return offen.focus();
+  }));
+});
