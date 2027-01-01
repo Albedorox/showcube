@@ -108,6 +108,23 @@ test.describe('Ausfall-Meldung: Panel mit Konto', () => {
     await expect(page.getByRole('button', { name: /Push auf diesem Gerät/ })).toBeHidden();
   });
 
+  test('Admin im Betrieb eines Kunden: Push und Test sind da, und es steht dabei, wohin die Meldung geht', async ({ page }) => {
+    await pushNachstellen(page);
+    const { rpc } = await mitKonto(page);
+    await page.route(SUPA + '/rest/v1/rpc/ist_admin', r => alsJson(r, true));
+    await page.addInitScript(() => localStorage.setItem('showcube-admin-betrieb', 'b-kunde'));
+    await page.setViewportSize({ width: 360, height: 780 });
+    await anmelden(page);
+    await expect(page.locator('.alertset')).toContainText('geht die Meldung an die Konten dieses Betriebs, nicht an dich. Push und Test gelten für dein eigenes Konto (pia@example.com).');
+    await page.getByRole('button', { name: 'Push auf diesem Gerät einschalten' }).click();
+    await expect(page.locator('.alertset')).toContainText('Push ist auf diesem Gerät an');
+    await page.getByRole('button', { name: 'Test schicken' }).click();
+    await expect(page.locator('#toast')).toContainText('Test ist raus: E-Mail an pia@example.com und Push.');
+    expect(rpc.some(r => r.name === 'push_anmelden')).toBe(true);
+    const [breit, platz] = await page.evaluate(() => [document.documentElement.scrollWidth, innerWidth]);
+    expect(breit).toBeLessThanOrEqual(platz);
+  });
+
   test('Abmelden trennt auch Push auf diesem Gerät', async ({ page }) => {
     await pushNachstellen(page);
     const { rpc } = await mitKonto(page);

@@ -527,14 +527,15 @@ async function meldungTesten(btn: HTMLButtonElement) {
   } catch (e) { toast(fehlerText(e), undefined, undefined, 8000); } finally { btn.disabled = false; btn.textContent = 'Test schicken'; }
 }
 function meldeWege() {
-  if (!konto.eigener) return h('span', null, 'Geht an die Konten dieses Betriebs.');
-  const push = S.alert.to === 'nur E-Mail' ? null
+  const push = S.alert.to === 'nur E-Mail' && konto.eigener ? null
     : pushStand === 'an' ? h('span', { class: 'weg' }, h('span', { class: 'dot on' }), 'Push ist auf diesem Gerät an', h('button', { class: 'btn ghost sm', type: 'button', onclick: async () => { await pushAus(); render(false); toast('Push ist auf diesem Gerät aus.'); } }, 'Ausschalten'))
     : pushStand === 'aus' ? h('button', { class: 'btn sm', type: 'button', onclick: (e: any) => pushAn(e.currentTarget) }, 'Push auf diesem Gerät einschalten')
     : pushStand === 'app' ? h('button', { class: 'btn sm', type: 'button', onclick: () => $('dlgInstall').showModal() }, 'Für Push erst als App installieren')
     : pushStand === 'blockiert' ? h('span', null, 'Push ist blockiert. Erlaube Mitteilungen für ShowCube in den Einstellungen des Browsers.')
     : pushStand ? h('span', null, 'Dieser Browser kann kein Push.') : null;
-  return h('div', { class: 'wege' }, S.alert.to === 'nur Push aufs Handy' ? null : h('span', null, 'E-Mail geht an ' + konto.email), push,
+  // Admin in einem fremden Betrieb: Die Meldung geht an den Kunden. Push und Test gehören immer zum eigenen Konto.
+  return h('div', { class: 'wege' }, !konto.eigener ? h('span', { class: 'hin' }, 'Fällt hier etwas aus, geht die Meldung an die Konten dieses Betriebs, nicht an dich. Push und Test gelten für dein eigenes Konto (' + konto.email + ').')
+      : S.alert.to === 'nur Push aufs Handy' ? null : h('span', null, 'E-Mail geht an ' + konto.email), push,
     h('button', { class: 'btn sm', type: 'button', onclick: (e: any) => meldungTesten(e.currentTarget) }, 'Test schicken'));
 }
 // Einrichtungshilfe für frische Konten: drei Schritte, bis der erste Fernseher läuft. Verschwindet, sobald alle erledigt sind.
@@ -1508,7 +1509,7 @@ async function cloudStart(email: string) {
   if (b.error) { syncFehler = fehlerText(b.error); return; }
   await cloudLaden();
   holeBildschirmeLoop();
-  if (konto.eigener) pushPruefen().catch(() => {});
+  pushPruefen().catch(() => {});
 }
 async function cloudLaden() {
   const b = konto.betrieb;
