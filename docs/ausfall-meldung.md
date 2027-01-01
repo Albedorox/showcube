@@ -14,6 +14,9 @@ Im Panel unter **Bildschirme**, gleich unter der Überschrift:
   Auf dem iPhone geht Push nur, wenn ShowCube als App auf dem Home-Bildschirm liegt. Das Panel zeigt dann den Weg dorthin.
 - **„Test schicken“** schickt sofort eine Probe an dein eigenes Konto, höchstens fünf pro Stunde.
 
+Öffnet ein Admin den Betrieb eines Kunden, sieht er dieselben Knöpfe. Push und Test gelten dann für sein eigenes Konto.
+Die echte Meldung geht weiter nur an die Konten des Kunden.
+
 Beim ausgefallenen Bildschirm steht, wann die Meldung wirklich raus ging. In der Demo wird nichts verschickt.
 
 ## Wann eine Meldung kommt und wann nicht
