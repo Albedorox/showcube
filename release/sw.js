@@ -1,7 +1,7 @@
 // ShowCube Service Worker: macht das Panel installierbar und startet es auch ohne Netz.
 // Der Build setzt VERSION auf einen Fingerabdruck der fertigen Dateien. Ändert sich etwas,
 // lädt der Browser den neuen Worker, und das Panel bietet „Neu laden“ an.
-const VERSION = 'caf52c4bf3c7';
+const VERSION = '715b95e6a5ba';
 const CACHE = 'showcube-' + VERSION;
 const CORE = ['panel.html', 'player.html', 'panel.webmanifest', 'pwa/icon-192.png', 'pwa/icon-512.png', 'pwa/maskable-512.png', 'pwa/apple-touch-icon.png', 'pwa/favicon-32.png'];
 
@@ -43,3 +43,25 @@ async function page(req) {
 }
 
 self.addEventListener('message', e => { if (e.data === 'version') e.source.postMessage({ version: VERSION }); });
+
+// Push von der Ausfall-Meldung (supabase/functions/ausfall-meldung): anzeigen, auch wenn das Panel zu ist.
+// Eine neue Nachricht ersetzt die alte mit gleichem Tag: Nach „offline“ und „wieder da“ steht nur der letzte Stand da.
+self.addEventListener('push', e => {
+  let d = {}; try { d = e.data.json(); } catch (err) { /* leere Nachricht: allgemeiner Text */ }
+  e.waitUntil(self.registration.showNotification(d.titel || 'ShowCube', {
+    body: d.text || 'Bitte im Panel nachsehen.', tag: d.tag || 'showcube', renotify: true, lang: 'de',
+    icon: 'pwa/icon-192.png', data: { url: d.url || 'panel.html#screens' },
+  }));
+});
+// Antippen öffnet das Panel bei den Bildschirmen. Ist es schon offen, kommt es nach vorn.
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  const ziel = new URL(e.notification.data.url, self.registration.scope);
+  if (ziel.origin !== location.origin) return;
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(async alle => {
+    const offen = alle.find(c => new URL(c.url).pathname === ziel.pathname);
+    if (!offen) return self.clients.openWindow(ziel.href);
+    offen.postMessage({ zeige: ziel.hash });
+    return offen.focus();
+  }));
+});
