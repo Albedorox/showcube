@@ -5,6 +5,7 @@ import { BAUSTEINE, bausteinSlide, type Baustein } from '../shared/bausteine';
 import { neueMarke, markeAusDatei, markeAlsDatei, useMarke, logoBild, farbenAusBild, kontrast, SCHRIFTEN, UEBERGAENGE, type Marke } from '../shared/marke';
 import { bildKlein } from '../shared/bild';
 import { quelleLaden, erkennungAusSvg, vorlageAusErkennung, zusammenfassung, kiStand, kiErkennen, kiMoeglich, KiFehler, schriftenLaden, STANDARD, type Quelle, type Erkennung, type Optionen, type KiStand } from './aus-bild';
+import { lesbarBis } from './aufteilung';
 import { selbstkontrolle, GUT, RUNDEN, type Kontrolle } from './pruefung';
 import { drawDesign, STARTER, ANIMS, FARBROLLEN, leereVorlage, neueId, animEnde, farbe, type DesignVorlage, type El, type ElTyp } from '../shared/design';
 
@@ -164,8 +165,10 @@ $('uebergabe').onclick = () => {
 
 // ---------- Vorschau-Leinwände: ein Takt für alle ----------
 type Draw = (ctx: CanvasRenderingContext2D, w: number, h: number, t: number) => void;
-const canv = new Set<{ c: HTMLCanvasElement; draw: Draw; t0: number; loop: number }>();
-function leinwand(draw: Draw, loop = 6) { const c = h('canvas'); canv.add({ c, draw, t0: performance.now(), loop }); return c; }
+const canv = new Set<{ c: HTMLCanvasElement; draw: Draw; t0: number; loop: number; scharf?: boolean }>();
+function leinwand(draw: Draw, loop = 6, scharf = false) { const c = h('canvas'); canv.add({ c, draw, t0: performance.now(), loop, scharf }); return c; }
+/** Bildpunkte pro CSS-Pixel für eine große Ansicht: so fein wie das Display, auch beim Hineinzoomen mit zwei Fingern, höchstens Full HD an der langen Seite. */
+const feinheit = (r: DOMRect) => Math.min(Math.max(1, devicePixelRatio || 1) * Math.max(1, visualViewport?.scale || 1), Math.max(Math.min(devicePixelRatio || 1, 2), 1920 / Math.max(r.width, r.height, 1)));
 let last = 0;
 function takt(now: number) {
   requestAnimationFrame(takt);
@@ -173,7 +176,7 @@ function takt(now: number) {
   for (const L of canv) {
     if (!L.c.isConnected) { canv.delete(L); continue; }
     const r = L.c.getBoundingClientRect(); if (!r.width || r.bottom < 0 || r.top > innerHeight) continue;
-    const f = Math.min(devicePixelRatio || 1, 2), w = Math.round(r.width * f), hh = Math.round(r.height * f);
+    const f = L.scharf ? feinheit(r) : Math.min(devicePixelRatio || 1, 2), w = Math.round(r.width * f), hh = Math.round(r.height * f);
     if (L.c.width !== w || L.c.height !== hh) { L.c.width = w; L.c.height = hh; }
     const x = L.c.getContext('2d'); x.save(); L.draw(x, w, hh, Math.max(0, (now - L.t0) / 1000) % L.loop); x.restore();
   }
@@ -326,7 +329,7 @@ function ebene(d: number) { const v = V(); if (!v || !sel) return; merke(); beid
 let buehne: HTMLCanvasElement = null, rahmen: HTMLElement = null, overlay: HTMLElement = null, kopfEl: HTMLElement = null;
 function malBuehne(now: number) {
   if (!buehne || !buehne.isConnected || !V()) return;
-  const r = buehne.getBoundingClientRect(), f = Math.min(devicePixelRatio || 1, 2), w = Math.round(r.width * f), hh = Math.round(r.height * f);
+  const r = buehne.getBoundingClientRect(), f = feinheit(r), w = Math.round(r.width * f), hh = Math.round(r.height * f);
   if (!w || !hh) return; if (buehne.width !== w || buehne.height !== hh) { buehne.width = w; buehne.height = hh; }
   const v = V(), ende = skala(v), t = playAt ? Math.max(0, now - playAt) / 1000 : 99;
   if (playAt && t > ende) { playAt = 0; renderWerkzeuge(); }
@@ -765,8 +768,9 @@ function ausBildOeffnen() {
       const knoepfe = h('div', { class: 'row' },
         svg ? h('button', { class: 'btn primary', disabled: laeuft, onclick: ohneKi }, icon('layout'), 'Ebenen übernehmen (ohne KI)') : null,
         h('button', { class: 'btn' + (svg ? '' : ' primary'), disabled: laeuft || !kiMoeglich || stand?.pro === false || stand?.angemeldet === false, onclick: mitKi }, icon('wand'), erk && !svg ? 'Noch einmal erkennen' : 'Mit KI erkennen', h('span', { class: 'badge pro' }, 'Pro')));
+      const meter = r && !laeuft ? lesbarBis((r.hoch && r.vorlage.hoch) || r.vorlage.quer) : null;
       const rechts = laeuft ? h('div', { class: 'ab-platz', role: 'status' }, h('span', { class: 'ab-spinner', 'aria-hidden': 'true' }), svg && !stand?.pro ? 'Ebenen werden gelesen …' : phase || 'Die KI liest das Bild. Das dauert meist 30 bis 90 Sekunden.')
-        : r ? leinwand((x, w, hh, t) => { useMarke(M()); drawDesign(x, w, hh, daten(M()), opt.animieren ? t : 99, r.vorlage, {}, { platz: true }); }, 5)
+        : r ? leinwand((x, w, hh, t) => { useMarke(M()); drawDesign(x, w, hh, daten(M()), opt.animieren ? t : 99, r.vorlage, {}, { platz: true }); }, 5, true)
         : h('div', { class: 'ab-platz' + (fehler ? ' mit-fehler' : '') }, fehler ? fehlerText() : svg ? 'SVG erkannt. Die Ebenen lassen sich direkt lesen.' : 'Noch nicht erkannt.', knoepfe);
       if (r && !laeuft && rechts.tagName === 'CANVAS') { rechts.classList.add('ab-bild'); rechts.classList.toggle('hoch', r.hoch); rechts.setAttribute('aria-label', 'Ergebnis: ' + zusammenfassung(r.vorlage)); rechts.style.aspectRatio = r.hoch ? '9 / 16' : '16 / 9'; }
       inhalt = h('div', { class: 'ab-inhalt' },
@@ -775,6 +779,7 @@ function ausBildOeffnen() {
           h('figure', null, h('figcaption', null, 'Ergebnis'), rechts)),
         r ? h('p', { class: 'ab-ergebnis' }, h('b', null, r.vorlage.name), ' · ', zusammenfassung(r.vorlage), rest != null ? ` · noch ${rest} Analysen diesen Monat` : '') : null,
         r && erk?.kontext ? h('p', { class: 'small ab-kontext' }, 'Erkannt: ', [erk.kontext.branche, erk.kontext.art, erk.kontext.stil].filter(Boolean).join(' · ')) : null,
+        meter ? h('p', { class: 'small ab-klein' }, `Kleine Schrift: Auf einem 43-Zoll-Bildschirm sind die kleinsten Absätze nur bis etwa ${String(meter).replace('.', ',')} Meter gut zu lesen. Kürze sie und mach die Schrift größer, wenn man sie von weiter weg lesen soll.`) : null,
         r && kontrolle ? h('p', { class: 'small ab-pruefung' }, `Selbst geprüft: ${Math.round(kontrolle.note)} % Übereinstimmung mit dem Original`, kontrolle.runden ? `, ${kontrolle.runden}-mal nachgebessert` : '', '.',
           kontrolle.note + Math.min(15, kontrolle.flecken * 5) < GUT ? ' Einige Stellen weichen noch ab, vergleich sie bitte mit dem Original.' : '',
           kontrolle.flecken ? ` An ${kontrolle.flecken === 1 ? 'einer Stelle' : kontrolle.flecken + ' Stellen'} ist das Foto hinter Text oder QR-Code nur ungefähr ergänzt. Lass dort etwas darüber liegen oder nimm dein eigenes Foto.` : '',

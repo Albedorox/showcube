@@ -3,7 +3,7 @@ import { test, expect, nurLinux, erwarteAufLeinwand, slideshowOeffnen, uhrAnhalt
 import type { Locator, Page } from '@playwright/test';
 import tafelAntwort from './dateien/ki-antwort-tafel.json' with { type: 'json' };
 import { SCHRIFT_HILFE, SCHEMA, korrigieren, umrechnen } from '../supabase/functions/vorlage-aus-bild/anleitung';
-import { verrutscht } from '../designer/aufteilung';
+import { kontrast, kraeftiger, lesbar, lesbarBis, verrutscht } from '../designer/aufteilung';
 import { flecken, flicken } from '../designer/bild-ebenen';
 import { eingabe, kosten, maxAntwort } from '../supabase/functions/vorlage-aus-bild/kosten';
 
@@ -727,33 +727,74 @@ test.describe('Vorlagen-Designer: Vorlage aus Bild', () => {
     expect(flecken(fleck.d, fleck.loch, fleck.loch, fleck.w, fleck.h).length).toBe(1);
   });
 
-  test('Foto: Wo Text über dem Dachfirst lag, bleibt die Kante scharf', async ({ page }) => {
+  // Plakat 1000 × 1400 aus einem gezeichneten Foto mit Text darauf: erkennen, übernehmen, das gesäuberte Foto zurückgeben.
+  type Plakat = { grund: string; dunkel: string; formen: number[][][]; schrift: string; zeilen: [string, number, number, number][]; gr: number };
+  const gesaeubert = async (page: Page, name: string, P: Plakat, text: Record<string, any>, imFenster?: (dlg: Locator) => Promise<void>) => {
     await angemeldet(page, { pro: true, grenze: 50, genutzt: 0 });
     const dlg = await ausBildDialog(page);
-    const bild = await page.evaluate(() => {
+    const bild = await page.evaluate((P: Plakat) => {
       const c = document.createElement('canvas'); c.width = 1000; c.height = 1400; const x = c.getContext('2d');
-      x.fillStyle = '#b9cfea'; x.fillRect(0, 0, 1000, 1400); x.fillStyle = '#23272e'; x.fillRect(0, 700, 1000, 700);
-      x.textBaseline = 'top'; x.fillStyle = '#d0201a'; x.font = '700 90px sans-serif'; x.fillText('HAUSVERKAUF', 100, 655, 800);
+      x.fillStyle = P.grund; x.fillRect(0, 0, 1000, 1400); x.fillStyle = P.dunkel; for (const f of P.formen) { x.beginPath(); f.forEach(([a, b]) => x.lineTo(a, b)); x.fill(); }
+      x.textBaseline = 'top'; x.fillStyle = P.schrift; x.font = `700 ${P.gr}px sans-serif`; for (const [t, a, b, w] of P.zeilen) x.fillText(t, a, b, w);
       return c.toDataURL('image/jpeg', .93).split(',')[1];
-    });
-    const erkennung = umrechnen({ kontext: { branche: 'Immobilien', art: 'Plakat', stil: 'klar', aufbau: '' }, name: 'First', hinweis: '', hintergrund_art: 'farbe', hintergrund: '#ffffff', verlauf: '', farben: {}, elemente: [
+    }, P);
+    const erkennung = umrechnen({ kontext: { branche: 'Immobilien', art: 'Plakat', stil: 'klar', aufbau: '' }, name, hinweis: '', hintergrund_art: 'farbe', hintergrund: '#ffffff', verlauf: '', farben: {}, elemente: [
       { art: 'bild', links: 0, oben: 0, rechts: 1000, unten: 1400, beschreibung: 'Haus', freistellen: false, ecken: 0, feld: '' },
-      { art: 'text', links: 95, oben: 655, rechts: 905, unten: 735, text: 'HAUSVERKAUF', beispiel: '', schriftart: 'Figtree', rolle: 'titel', zeilenhoehe: 80, gewicht: 700, ausrichtung: 'left', vertikal: 'mitte', grossbuchstaben: true, drehung: 0, farbe: '#d0201a', hinterlegt: '', feld: '' },
+      { art: 'text', beispiel: '', schriftart: 'Figtree', rolle: 'titel', gewicht: 700, ausrichtung: 'left', vertikal: 'mitte', grossbuchstaben: false, drehung: 0, farbe: P.schrift, hinterlegt: '', feld: '', text: P.zeilen.map(z => z[0]).join('\n'), ...text },
     ] }, 1000, 1400);
     await page.route(FUNKTION, r => r.request().method() === 'OPTIONS' ? r.fulfill({ status: 204, headers: CORS }) : r.fulfill({ json: { erkennung, rest: 49 }, headers: CORS }));
-    await dateiWaehlen(dlg, 'first.jpg', bild);
+    await dateiWaehlen(dlg, 'plakat.jpg', bild);
     await dlg.getByRole('button', { name: /^Mit KI erkennen/ }).click();
-    await expect(dlg.locator('.ab-kontext')).toContainText('Immobilien');
+    await expect(dlg.locator('.ab-kontext')).toContainText('Immobilien'); await imFenster?.(dlg);
     await dlg.getByRole('button', { name: 'Als Vorlage übernehmen' }).click();
-    const foto = (await letzteVorlage(page, 'First')).hoch.find((e: any) => e.typ === 'bild').bild;
-    const m = await page.evaluate(async b => {
-      const i = new Image(); i.src = b; await i.decode(); const c = document.createElement('canvas'); c.width = i.width; c.height = i.height; const x = c.getContext('2d'); x.drawImage(i, 0, 0);
-      const s = i.width / 1000, W = Math.round(820 * s), H = Math.round(160 * s), d = x.getImageData(Math.round(90 * s), Math.round(620 * s), W, H).data; let rot = 0, halb = 0;
-      for (let k = 0; k < d.length; k += 4) { if (d[k] > d[k + 1] + 60) rot++; if (d[k + 1] > 70 && d[k + 1] < 175) halb++; }
-      return { rot, halb: halb / W };
-    }, foto);
+    return (await letzteVorlage(page, name)).hoch.find((e: any) => e.typ === 'bild').bild as string;
+  };
+  // Grünwert und Rotstich eines Ausschnitts (Maße des Plakats).
+  const ausschnitt = (page: Page, foto: string, kasten: number[]) => page.evaluate(async ([b, k]: [string, number[]]) => {
+    const i = new Image(); i.src = b; await i.decode(); const c = document.createElement('canvas'); c.width = 1000; c.height = 1400; const x = c.getContext('2d'); x.drawImage(i, 0, 0, 1000, 1400);
+    const d = x.getImageData(k[0], k[1], k[2], k[3]).data, hell: number[] = []; let rot = 0; for (let j = 0; j < d.length; j += 4) { hell.push(d[j + 1]); if (d[j] > d[j + 1] + 60) rot++; } return { hell, rot };
+  }, [foto, kasten] as [string, number[]]);
+
+  test('Foto: Wo Text über dem Dachfirst lag, bleibt die Kante scharf', async ({ page }) => {
+    const foto = await gesaeubert(page, 'First', { grund: '#b9cfea', dunkel: '#23272e', formen: [[[0, 700], [1000, 700], [1000, 1400], [0, 1400]]], schrift: '#d0201a', gr: 90, zeilen: [['HAUSVERKAUF', 100, 655, 800]] },
+      { links: 95, oben: 655, rechts: 905, unten: 735, zeilenhoehe: 80, grossbuchstaben: true });
+    const m = await ausschnitt(page, foto, [90, 620, 820, 160]);
     expect(m.rot, 'kein Rest der roten Schrift').toBe(0);
-    expect(m.halb, 'höchstens ein paar Punkte Übergang je Spalte zwischen Himmel und Dach').toBeLessThan(6);
+    expect(m.hell.filter(v => v > 70 && v < 175).length / 820, 'höchstens ein paar Punkte Übergang je Spalte zwischen Himmel und Dach').toBeLessThan(6);
+  });
+
+  test('Foto: Ein Dach neben einer kurzen letzten Zeile bleibt stehen', async ({ page }) => {
+    // Die lange Zeile macht den Kasten breit, darum ragt die Dachkante rechts unten hinein. Ihre Sparren sind so groß und so dunkel wie Buchstaben.
+    const sparren = [652, 666, 680].map(y => [[374, y], [388, y], [388, y + 9], [374, y + 9]]);
+    const foto = await gesaeubert(page, 'Spitze', { grund: '#a9c3e6', dunkel: '#2b3036', formen: [...sparren, [[396, 700], [1000, 700], [1000, 1400], [396, 1400]]], schrift: '#33353a', gr: 36,
+      zeilen: [['Preise und Zielgruppen klären', 100, 500, 560], ['Marketing im Internet auf der', 100, 550, 560], ['Website und in Börsen', 100, 600, 560], ['für Immobilien', 100, 650, 560]] },
+      { links: 95, oben: 496, rechts: 622, unten: 696, zeilenhoehe: 50, rolle: 'text' });
+    for (const y of [652, 666, 680]) expect(Math.max(...(await ausschnitt(page, foto, [377, y + 3, 8, 4])).hell), 'die Dachkante ist noch da').toBeLessThan(90);
+    expect((await ausschnitt(page, foto, [95, 495, 262, 200])).hell.filter(v => v < 120).length, 'die Schrift ist weg').toBe(0);
+  });
+
+  test('Lesbarkeit: kleine, dünne Schrift wird kräftiger und so groß, wie Platz ist', () => {
+    const t = (id: string, x: number, w: number, gr: number, o = {}): any => ({ id, typ: 'text', text: 'Professionelle Objektaufnahme und Vermarktung', x, y: 20, w, h: 20, gr, gewicht: 300, zeilenabstand: 1.5, rolle: 'text', schriftart: 'Figtree', farbe: '#8a8a8a', anim: 'keine', start: 0, dauer: 1, ...o });
+    const [links, rechts, gedreht, titel, qr] = lesbar([t('a', 5, 36, 2.1), t('b', 52, 36, 2.3), t('c', 2, 5, 1.6, { drehung: -90, y: 90, h: 2 }), t('d', 5, 60, 5, { rolle: 'titel', y: 5, h: 8 }), { ...t('e', 90, 8, 2), typ: 'qr' }], () => [255, 255, 255]);
+    // Zwei Spalten werden gleich groß, bleiben gleich hoch und stoßen nirgends an.
+    expect(links.gr).toBe(rechts.gr); expect(links.gr).toBeGreaterThanOrEqual(2.2); expect([links.h, rechts.h]).toEqual([20, 20]); expect(links.zeilenabstand).toBeLessThan(1.5);
+    expect(links.x + links.w).toBeLessThan(52); expect(rechts.x + rechts.w).toBeLessThan(90);
+    expect([links.gewicht, titel.gewicht, gedreht.gewicht]).toEqual([500, 400, 300]); expect(titel.gr).toBe(5); expect(qr.w).toBe(8);
+    const rgb = [1, 3, 5].map(i => parseInt(links.farbe.slice(i, i + 2), 16)); expect(kontrast(rgb, [255, 255, 255])).toBeGreaterThanOrEqual(7);
+    expect(kraeftiger('primaer', [255, 255, 255]), 'Markenfarben bleiben').toBe('primaer'); expect(kraeftiger('#ffffff', [0, 152, 186])).toBe('#ffffff');
+    expect(lesbarBis([links])).toBe(2.5); expect(lesbarBis([t('a', 5, 36, 4)])).toBeNull();
+  });
+
+  test('Vorschau: Hinweis, wenn die Schrift trotzdem klein bleibt', async ({ page }) => {
+    await gesaeubert(page, 'Klein', { grund: '#f4f4f4', dunkel: '#203040', formen: [[[0, 900], [1000, 900], [1000, 1400], [0, 1400]]], schrift: '#33353a', gr: 17, zeilen: [['Professionelle Objektaufnahme und Beratung', 100, 300, 400], ['in Ihrer Nähe', 100, 324, 120]] },
+      { links: 98, oben: 298, rechts: 502, unten: 345, zeilenhoehe: 24, rolle: 'text' }, async dlg => { await expect(dlg.locator('.ab-klein')).toContainText(/nur bis etwa [\d,]+ Meter gut zu lesen/); });
+  });
+
+  test('Vorschau: so fein wie das Display, kein Hinweis bei lesbarer Schrift', async ({ page }) => {
+    await page.addInitScript(() => Object.defineProperty(window, 'devicePixelRatio', { get: () => 3 }));   // wie auf einem Handy
+    const dlg = await maklerErkennen(page);
+    await expect.poll(() => dlg.locator('canvas.ab-bild').evaluate((c: HTMLCanvasElement) => c.width / c.getBoundingClientRect().width)).toBeCloseTo(3, 1);
+    await expect(dlg.locator('.ab-klein')).toHaveCount(0);
   });
 
   // Selbstkontrolle: schlichtes Plakat (hier gezeichnet). nachbessern = was der Server auf die Nachbesserung antwortet.

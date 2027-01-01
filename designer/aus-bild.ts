@@ -17,7 +17,7 @@ import { neueId, punktZeilen, EINZUG, type DesignVorlage, type El, type Farbe } 
 import { hatTransparenz } from '../shared/bild';
 import { SCHRIFTEN, type Marke } from '../shared/marke';
 import { BildAnalyse, type Ausschnitt, type Kasten } from './bild-ebenen';
-import { drinAnteil, verrutscht } from './aufteilung';
+import { drinAnteil, lesbar, verrutscht } from './aufteilung';
 import { DISP, BODY } from '../shared/templates';
 import { hatServer, verbinden, type SupabaseClient } from '../shared/cloud';
 
@@ -290,12 +290,14 @@ export function vorlageAusErkennung(erk: Erkennung, q: Quelle, m: Marke, opt: Op
   // Passt es dabei irgendwo nicht mehr zusammen, kommt das Original im Ganzen verkleinert in die Mitte: weniger Fläche, aber nichts verrutscht.
   const original = bauen(q.breite / q.hoehe), sicher = (az: number) => { const els = bauen(az); return verrutscht(els, original) ? bauen(az, true) : els; };
   const hoch = genau || !hochkant ? null : sicher(9 / 16), quer = genau ? original : hochkant ? bauen(16 / 9, true) : sicher(16 / 9);
+  // Auf dem Bildschirm soll man es aus ein paar Metern lesen können. Der Nachbau für die Selbstkontrolle bleibt beim Original.
+  const klar = (els: El[]) => genau ? els : lesbar(els, e => { const r = zeigbar[ids.indexOf(e.id)]; return mess && r ? mess.a.hinterText(r) : null; });
   // Der gemessene Grund ist genauer als die geschätzte Farbe der KI (außer bei Verläufen, da zählen beide Enden).
   const gemessen = !erk.verlauf && mess ? mess.a.grundfarbe() : null;
   const vorlage: DesignVorlage = {
     id: neueId(), name: (erk.name || q.name || 'Vorlage aus Bild').slice(0, 60),
     hinter: farbeFuer(gemessen || erk.hintergrund, m, immer) || 'dunkel', hinter2: erk.verlauf ? farbeFuer(erk.verlauf, m, immer) : undefined,
-    quer, hoch,
+    quer: klar(quer), hoch: hoch && klar(hoch),
   };
   return { vorlage, hoch: hochkant };
 }

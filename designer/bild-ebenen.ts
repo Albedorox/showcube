@@ -137,6 +137,20 @@ function zeilenBereiche(t: RohEl, bw: number, dicke: number): [number, number][]
   const b = zeilen.map(z => messCtx.measureText(t.grossbuchstaben ? z.toUpperCase() : z).width), max = Math.max(...b, 1), luft = bw * .04 + dicke * .4;
   return b.map(x => { const w = x / max * bw; return t.ausrichtung === 'center' ? [(bw - w) / 2 - luft, (bw + w) / 2 + luft] : t.ausrichtung === 'right' ? [bw - w - luft, bw] : [0, w + luft]; });
 }
+/** Hinter dem erwarteten Zeilenende zählt nur noch, was dicht am letzten Buchstaben sitzt. Steht dort mit Abstand etwas Dunkles, ist es das Foto (ein
+ *  Dachfirst neben der kurzen letzten Zeile) und bleibt stehen. Nimmt es aus der Maske und sagt, wie viele Punkte das waren. */
+export function ausreisser(nur: Uint8Array, bw: number, bh: number, bereich: [number, number][], dicke: number): number {
+  const luft = bw * .04 + dicke * .4, I = inseln(nur, bw, bh), raus = new Uint8Array(I.liste.length), zeilen = bereich.map(() => [] as number[]); let n = 0;
+  I.liste.forEach((s, j) => { if (j) zeilen[klemme(Math.floor((s.y0 + s.y1) / 2 / bh * bereich.length), 0, bereich.length - 1)].push(j); });
+  zeilen.forEach((z, i) => {
+    const a = bereich[i][0] <= 0 ? 0 : bereich[i][0] + luft, e = bereich[i][1] >= bw ? bw : bereich[i][1] - luft; let links = a, rechts = a;
+    for (const j of z) { const s = I.liste[j]; if (s.x0 < e && s.x1 > a) { rechts = Math.max(rechts, s.x1); links = Math.min(links, s.x0); } }
+    for (const j of z.slice().sort((x, y) => I.liste[x].x0 - I.liste[y].x0)) { const s = I.liste[j]; if (s.x0 < e) continue; if (s.x0 - rechts > dicke * .5) raus[j] = 1; else rechts = Math.max(rechts, s.x1); }
+    for (const j of z.slice().sort((x, y) => I.liste[y].x1 - I.liste[x].x1)) { const s = I.liste[j]; if (s.x1 > a) continue; if (links - s.x1 > dicke * .5) raus[j] = 1; else links = Math.min(links, s.x0); }
+  });
+  for (let k = 0; k < nur.length; k++) if (nur[k] && raus[I.nr[k]]) { nur[k] = 0; n++; }
+  return n;
+}
 // Maske um r Pixel weiten (Quadrat, zweimal eindimensional).
 function weiten(m: Uint8Array, w: number, h: number, r: number) {
   if (r < 1) return m;
@@ -291,6 +305,12 @@ export class BildAnalyse {
     for (let y = b.y0; y < b.y1 - 1; y += 2) for (let x = b.x0; x < b.x1 - 1; x += 2) { if (x >= a.x0 && x < a.x1 && y >= a.y0 && y < a.y1) continue; const i = (y * W + x) * 4; s += Math.abs(d[i] - d[i + 4]) + Math.abs(d[i + 1] - d[i + W * 4 + 1]); n++; }
     return n ? s / n : 0;
   }
+  /** Farbe hinter einer Schrift (Median der Pixel, die nicht nach Schrift aussehen). */
+  hinterText(e: RohEl): number[] | null {
+    const { W, d } = this, f = hexRgb(e.farbe), k = this.px(e), u: number[][] = [[], [], []]; if (!f) return null;
+    for (let y = k.y0; y < k.y1; y += 3) for (let x = k.x0; x < k.x1; x += 3) { const i = (y * W + x) * 4; if (Math.hypot(d[i] - f[0], d[i + 1] - f[1], d[i + 2] - f[2]) > 90) for (let c = 0; c < 3; c++) u[c].push(d[i + c]); }
+    return u[0].length > 20 ? u.map(median) : null;
+  }
   /** Gemessene Grundfarbe (Median), falls es einen gleichmäßigen Grund gibt. */
   grundfarbe(): string | null {
     if (!this.gleichmaessig) return null;
@@ -393,6 +413,7 @@ export class BildAnalyse {
         const I = inseln(m, bw, bh), ok = I.liste.map((s, j) => j > 0 && !(s.x0 === 0 || s.y0 === 0 || s.x1 === bw - 1 || s.y1 === bh - 1) && imBereich(s.x0, s.x1, (s.y0 + s.y1) / 2) && (grenze === Infinity || Math.max(s.x1 - s.x0, s.y1 - s.y0) > dicke * .1));
         for (let j = 0; j < m.length; j++) if (ok[I.nr[j]] && !nur[j]) { nur[j] = 1; treffer++; }
       }
+      if (bereich) treffer -= ausreisser(nur, bw, bh, bereich, dicke);
       // Lücken: Fehlt über mehr als eine Buchstabenbreite jede Spur, ist dort die Schrift im Grund untergegangen. Dann die Stelle ganz auffüllen.
       const zeilen = Math.max(1, Math.round(bh / dicke)), zh = bh / zeilen, rx = Math.round((k.x1 - k.x0) * .01);
       if (treffer >= bw * bh * .015 && !Math.abs(t.drehung || 0) && t.art === 'text') for (let z = 0; z < zeilen; z++) {

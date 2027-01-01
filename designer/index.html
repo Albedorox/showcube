@@ -247,7 +247,8 @@ canvas.ab-bild.hoch { width: min(100%, calc(52dvh * 9 / 16)); max-height: none; 
 .ab-fehler { padding: 10px 12px; border-radius: 10px; background: color-mix(in srgb, var(--bad) 12%, var(--surface)); color: var(--bad); font-weight: 600; }
 .ab-hinweis { padding: 10px 12px; border-radius: 10px; background: var(--warn-soft); color: var(--warn); font-size: 13.5px; font-weight: 600; }
 .ab-hinweis a, .ab-fehler a { color: inherit; }
-@media (max-width: 800px) { .ab-vergleich { grid-template-columns: 1fr; } .dlg-kopf, .dlg-fuss, .ab-start, .ab-inhalt { padding: 12px 14px; } }
+/* Auf dem Handy steht das Ergebnis unter dem Original und darf fast den ganzen Bildschirm füllen. */
+@media (max-width: 800px) { .ab-vergleich { grid-template-columns: 1fr; } canvas.ab-bild.hoch { width: min(100%, calc(64dvh * 9 / 16)); } .dlg-kopf, .dlg-fuss, .ab-start, .ab-inhalt { padding: 12px 14px; } }
 /* Fußleiste schmal: Knöpfe füllen jede Zeile ganz, statt versetzt umzubrechen (Hauptknopf zuerst). */
 @media (max-width: 560px) { .dlg-fuss .grow { display: none; } .dlg-fuss > .btn { flex: 1 1 auto; } .dlg-fuss > .btn.primary { order: -1; flex-basis: 100%; }
   .ab-platz .row { flex-direction: column; align-items: stretch; align-self: stretch; } }
