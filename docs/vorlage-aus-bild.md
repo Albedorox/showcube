@@ -1,12 +1,11 @@
 # Vorlage aus Bild (Pro)
 
-Idee: Ein Betrieb hat schon ein Plakat, einen Flyer, eine alte Folie oder einen Screenshot. Statt die Vorlage im
-Designer nachzubauen, lädt er das Bild hoch und bekommt eine Vorlage mit echten Ebenen: Texte als Text, Fotos als Bild,
-Kreise und Flächen als Formen. Danach korrigiert er nur noch Kleinigkeiten und gibt Preise oder Überschriften für den
-Kunden frei.
+Idee: Ein Betrieb hat schon ein Plakat, eine Speisekarte, einen Flyer, eine alte Folie oder einen Screenshot. Statt die
+Vorlage im Designer nachzubauen, lädt er das Bild hoch und bekommt eine Vorlage mit echten Ebenen: Texte als Text in einer
+ähnlichen Schrift, Gerichte mit Preisen als Preisliste, Motive freigestellt, und ganz hinten ein leerer Hintergrund, der
+sich austauschen lässt. Danach korrigiert er nur noch Kleinigkeiten.
 
-Stand: **Prototyp.** Im Designer fertig und getestet. Die KI antwortet erst, wenn auf dem Server der Schlüssel gesetzt
-ist (siehe „Einrichten“).
+Stand: **Prototyp, zweite Fassung (Januar 2027).** Im Designer fertig und getestet, die KI ist eingerichtet.
 
 ## Geht das ohne KI?
 
@@ -24,14 +23,20 @@ Darum: SVG ohne KI für alle, Bilder mit KI im Pro-Plan.
 
 1. Designer → „Vorlagen“ → unter „Neue Vorlage anlegen“ **„Aus Bild erzeugen“** (mit Pro-Zeichen).
 2. Bild oder SVG hineinziehen oder wählen. Links steht das Original.
-3. SVG: **„Ebenen übernehmen (ohne KI)“**. Bild: **„Mit KI erkennen“** (dauert meist 20 bis 60 Sekunden).
-4. Rechts steht das Ergebnis schon in der Marke des Kunden (Schriften, Farben), mit Animation. Darunter:
-   - **Farben wie im Bild** (Farben nahe an der Marke werden zu Markenfarben, der Rest bleibt eigene Farbe) oder
-     **In Markenfarben** (alles wird zur nächstliegenden Markenfarbe, gut für Agenturen, die ein fremdes Muster ins CI holen).
+3. SVG: **„Ebenen übernehmen (ohne KI)“**. Bild: **„Mit KI erkennen“** (dauert meist 30 bis 90 Sekunden).
+4. Rechts steht das Ergebnis, mit Animation. Darunter steht, was die KI verstanden hat („Erkannt: Gastronomie ·
+   Speisekarte · Kreidetafel, Vintage“), wenn nötig ein Hinweis (z. B. auf ein Wasserzeichen), und die Optionen:
+   - **Farben wie im Bild** (Farben, die fast gleich einer Markenfarbe sind, werden zu Markenfarben, der Rest bleibt
+     eigene Farbe) oder **In Markenfarben** (alles wird zur nächstliegenden Markenfarbe, gut für Agenturen, die ein
+     fremdes Muster ins CI holen).
+   - **Schriften wie im Bild** (die ähnlichste der 13 mitgelieferten Schriften) oder **Schriften der Marke**.
+   - **Platzhalter durch passende Beispiele ersetzen**: Steht im Bild nur „Dish Name“ oder „Lorem ipsum“, schlägt die KI
+     passende Texte vor („Rumpsteak | 24,90 €“). Erscheint nur, wenn es Platzhalter gibt, und ist zuerst aus.
+   - **Motive freistellen**: Teller, Tasse oder Banner ohne den alten Hintergrund. Aus = rechteckig ausschneiden.
    - **Preise, Überschriften und Fotos als Felder freigeben**: Die KI schlägt vor, was der Betrieb regelmäßig ändert.
    - **Animationen vorschlagen**: Elemente fliegen nacheinander ein (Überschrift von unten, Kreis ploppt auf, Foto zoomt).
-   - **Texte und Formen aus ausgeschnittenen Fotos entfernen**: Liegt ein Text auf einem Foto, wird er im Foto grob
-     übermalt, weil er als eigene Text-Ebene wiederkommt.
+   - **Texte und Formen aus ausgeschnittenen Bildern entfernen**: Liegt ein Text auf einem Foto oder Banner, werden dort
+     die Buchstaben entfernt und aus der Umgebung aufgefüllt, weil der Text als eigene Ebene wiederkommt.
    Die Optionen wirken sofort, ohne neue Analyse.
 5. **„Als Vorlage übernehmen“**: Die Vorlage steht in der Liste, alle Ebenen in der Zeitleiste. Hochkant-Bilder werden
    gleich als Hochkant-Fassung angelegt.
@@ -44,27 +49,42 @@ Designer. Ohne Anmeldung zeigt das Fenster einen Link zum Panel, ohne Pro einen 
 ```
 Designer (Browser)                          Supabase (Frankfurt)                                  Anthropic
 ─────────────────                           ────────────────────                                  ─────────
-Bild verkleinern (max. 1568 px, JPEG)  ──►  Edge Function vorlage-aus-bild
+Bild anpassen (max. 2576 px, JPEG)     ──►  Edge Function vorlage-aus-bild
                                               1. Anmeldung prüfen (keine Box, kein anonymes Konto)
                                               2. ki_analyse_buchen(): Pro? Kontingent frei?
                                               3. Bild + Anleitung + Schema  ─────────────────────►  Claude (Bildverständnis)
                                               ◄──────────────── JSON genau im Schema (Structured Output)
                                               4. Modell und Tokens eintragen (ki_analysen)
-Ausschneiden, Farben, Felder,          ◄──  {erkennung, rest}
-Animationen → Vorlage
+Kanten messen, freistellen, leerer     ◄──  {erkennung, rest}
+Hintergrund, Schriften → Vorlage
 ```
 
+Die Arbeit ist geteilt: **Die KI versteht, der Browser misst.** Sprachmodelle erkennen gut, was etwas ist und wozu es
+gehört, liegen bei Kanten aber oft ein paar Pixel daneben. Darum bestimmt die KI Inhalt, Zusammenhang und ungefähre Lage,
+die genauen Kanten sucht danach der Browser im Bild. Das kostet keine weitere Anfrage.
+
 - **Edge Function:** `supabase/functions/vorlage-aus-bild/index.ts`. Der KI-Schlüssel liegt nur dort als Secret,
-  nie im Browser oder im Repository. Die Funktion fragt Claude mit einem festen JSON-Schema (Structured Output). Die
-  Antwort ist damit immer gültiges JSON: Hintergrund, Hausfarben und jedes Element mit Art (Text, Fläche, Kreis, Bild,
-  Logo, QR-Code), Lage und Größe in Prozent, Text, Zeilenhöhe, Schriftstärke, Ausrichtung, Farben, Vorschlag fürs Feld.
-  Lehnt das Modell ab, springt ein anderes ein (Rückfall, `fallbacks: "default"`).
+  nie im Browser oder im Repository. Lehnt das Modell ab, springt ein anderes ein (Rückfall, `fallbacks: "default"`).
+  Nach 140 Sekunden bricht die Funktion ab, weil Supabase nach 150 Sekunden ohnehin trennt.
+- **Anleitung und Schema:** `supabase/functions/vorlage-aus-bild/anleitung.ts`. Hier wird die Qualität gesteuert:
+  - Die KI füllt zuerst den **Kontext** aus (Branche, Art, Stil, Aufbau) und zerlegt erst dann. Danach richten sich
+    Feldnamen („Hauptgerichte“, „Kaufpreis“), Beispieltexte und die Frage, was eine Preisliste ist.
+  - Lage in **Pixeln** des gesendeten Bildes, das misst das Modell genauer als Prozent. `umrechnen()` macht Prozent daraus.
+  - Arten: Text, Preisliste, Bild (mit „freistellen“), Linien und Rahmen, Fläche, Kreis, Logo, QR-Code. Jede Art hat nur
+    ihre eigenen Felder.
+  - Die Schriften stehen mit kurzer Beschreibung in `SCHRIFT_HILFE`. Ein Test prüft, dass die Liste zu `shared/marke.ts` passt.
 - **Datenbank:** Migration `20261121160000_ki_vorlage.sql`. Tabelle `abos` (Stufe `cloud` oder `pro` pro Betrieb,
   Kontingent `ki_grenze`, Standard 50 im Monat), Tabelle `ki_analysen` (wer, wann, Modell, Tokens). Betriebe können ihre
   Stufe nur lesen, nie selbst setzen. Admins dürfen immer und ohne Grenze. Schlägt eine Analyse fehl, zählt sie nicht.
 - **Designer:** `designer/aus-bild.ts` (SVG lesen, KI aufrufen, Ergebnis in eine Vorlage übersetzen) und das Fenster
-  in `designer/main.ts`. Fotos und Grafiken werden aus dem Original ausgeschnitten und stecken wie jedes Bild im
-  Markenpaket.
+  in `designer/main.ts`. Die Schriftgröße wird so gewählt, dass der Text in der neuen Schrift so breit läuft wie im Original.
+- **Bildanalyse im Browser:** `designer/bild-ebenen.ts`, ohne KI, dauert etwa eine Sekunde:
+  1. Farbe des Hintergrunds an jeder Stelle schätzen (auch mit Verlauf und dunklen Rändern).
+  2. Zusammenhängende Teile finden, die sich davon abheben, und dem passenden Element zuordnen. Daraus kommen die echten
+     Kanten von Texten und Motiven.
+  3. Motive freistellen: Was außen Hintergrund ist, wird durchsichtig, was das Motiv einschließt, bleibt deckend.
+  4. Leeren Hintergrund bauen: bei Tafel, Papier oder Holz mit derselben Struktur, bei einem Foto mit aufgefüllten Stellen,
+     bei einer Farbe oder einem Verlauf reicht die Einstellung der Folie.
 
 ## Einrichten (einmalig, etwa 5 Minuten)
 
@@ -85,6 +105,8 @@ Klappt etwas nicht, steht der Grund im Ergebnisfeld des Fensters. Als Admin sieh
 | „Die KI ist auf dem Server noch nicht eingerichtet.“ | `ANTHROPIC_API_KEY` fehlt in den Secrets. |
 | „Das Guthaben im Anthropic-Konto ist aufgebraucht.“ | Unter **Plans & Billing** in der Anthropic Console aufladen. |
 | „Anthropic lehnt den Schlüssel ab.“ | Schlüssel falsch kopiert oder gelöscht: neuen anlegen und das Secret ersetzen. |
+| „Die KI hat für dieses Bild zu lange gebraucht.“ | Sehr volles Bild. Noch einmal versuchen oder `KI_AUFWAND` auf `low` stellen. |
+| „… data retention …“ in der Meldung | Claude Opus 5.6 verlangt, dass Anthropic Anfragen 30 Tage speichern darf (Standard). Ist im Anthropic-Konto „Zero Data Retention“ vereinbart, `KI_MODELL` auf `claude-opus-5-5` setzen. |
 
 Kunden sehen in diesen Fällen nur „Die KI ist gerade nicht erreichbar“. Fehlgeschlagene Versuche kosten nichts und zählen
 nicht fürs Kontingent. Den genauen Fehler gibt es auch in Supabase unter **Edge Functions** → `vorlage-aus-bild` → **Logs**.
@@ -93,7 +115,7 @@ Optional, ebenfalls als Secret:
 
 | Name | Standard | Wofür |
 | --- | --- | --- |
-| `KI_MODELL` | `claude-opus-5-5` | Günstiger und schneller: `claude-sonnet-5-5` |
+| `KI_MODELL` | `claude-opus-5-6` | Günstiger und schneller: `claude-sonnet-5-6` |
 | `KI_AUFWAND` | `medium` | `low` schneller und billiger, `high` genauer bei vollen Plakaten |
 
 Einen Kunden auf Pro stellen (SQL Editor):
@@ -106,18 +128,22 @@ on conflict (betrieb_id) do update set stufe = 'pro';
 
 ## Kosten
 
-Eine Analyse mit Claude Opus 5.5 braucht grob 2.000 bis 4.000 Tokens Eingabe (Bild und Anleitung) und 3.000 bis 8.000
-Tokens Ausgabe (mit Nachdenken). Bei 4 $ pro Million Eingabe und 20 $ pro Million Ausgabe sind das etwa **7 bis 18 Cent**.
-Mit Claude Sonnet 5.5 etwa die Hälfte. Wer was verbraucht, steht in `ki_analysen` (Spalten `tokens_ein`, `tokens_aus`).
-50 Analysen im Monat kosten also höchstens etwa 9 €, im Alltag deutlich weniger, weil kaum jemand das Kontingent ausschöpft.
+Eine Analyse mit Claude Opus 5.6 braucht grob 7.000 bis 10.000 Tokens Eingabe (Bild in hoher Auflösung und Anleitung) und
+4.000 bis 10.000 Tokens Ausgabe (mit Nachdenken). Bei 4 $ pro Million Eingabe und 20 $ pro Million Ausgabe sind das etwa
+**11 bis 24 Cent**, geschätzt, bis echte Werte vorliegen. Mit Claude Sonnet 5.6 etwa die Hälfte. Wer was verbraucht, steht in
+`ki_analysen` (Spalten `tokens_ein`, `tokens_aus`). 50 Analysen im Monat kosten also höchstens etwa 12 €, im Alltag deutlich
+weniger, weil kaum jemand das Kontingent ausschöpft.
 
 ## Grenzen im Prototyp
 
-- Schriften: Die Vorlage nimmt die Schriften der Marke, nicht die aus dem Bild. Das ist gewollt (CI), sieht aber anders aus
-  als das Original.
-- Text auf Fotos wird nur grob übermalt (Durchschnittsfarbe, weichgezeichnet). Saubere Retusche bräuchte einen
-  Inpainting-Dienst, das wäre ein nächster Schritt.
-- Lage und Größe schätzt die KI. Meist passt es auf wenige Prozent, kleine Korrekturen im Designer sind normal.
+- Schriften: Es gibt die ähnlichste aus 13 freien Schriften, nicht die Originalschrift. Die ist oft lizenzpflichtig. Wer sie
+  hat, lädt sie in der Marke als eigene Datei hoch und wählt „Schriften der Marke“.
+- Freistellen geht auf einfarbigem Grund, Verlauf, Tafel, Papier oder Holz. Liegt ein Motiv auf einem Foto, bleibt es
+  rechteckig im Hintergrund oder wird rechteckig ausgeschnitten. Dafür bräuchte es einen eigenen Dienst zum Freistellen.
+- Große Texte und Formen auf einem Foto hinterlassen im leeren Hintergrund weiche Flecken. Meist liegt dort wieder der neue
+  Text. Saubere Retusche bräuchte eine Bild-KI.
+- Wasserzeichen von Bildagenturen werden erkannt und gemeldet, aber nicht entfernt: Das Bild braucht dann eine Lizenz.
 - Logos: Hat die Marke ein Logo, wird das erkannte Logo zur Logo-Ebene (zeigt das Markenlogo), sonst wird es ausgeschnitten.
 - PDF fehlt noch.
-- Echte KI-Antworten laufen in keinem automatischen Test. Die Tests stellen die Antwort nach (`tests/dateien/ki-antwort.json`).
+- Echte KI-Antworten laufen in keinem automatischen Test. Die Tests stellen die Antwort nach (`tests/dateien/ki-antwort.json`
+  zu `plakat.jpg`, `ki-antwort-tafel.json` zu `speisetafel.jpg`, beide Bilder selbst gezeichnet).

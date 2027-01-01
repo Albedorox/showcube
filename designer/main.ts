@@ -4,7 +4,7 @@ import { fontsReady, TEMPLATES } from '../shared/templates';
 import { BAUSTEINE, bausteinSlide, type Baustein } from '../shared/bausteine';
 import { neueMarke, markeAusDatei, markeAlsDatei, useMarke, logoBild, farbenAusBild, kontrast, SCHRIFTEN, UEBERGAENGE, type Marke } from '../shared/marke';
 import { bildKlein } from '../shared/bild';
-import { quelleLaden, erkennungAusSvg, vorlageAusErkennung, zusammenfassung, kiStand, kiErkennen, kiMoeglich, KiFehler, STANDARD, type Quelle, type Erkennung, type Optionen, type KiStand } from './aus-bild';
+import { quelleLaden, erkennungAusSvg, vorlageAusErkennung, zusammenfassung, kiStand, kiErkennen, kiMoeglich, KiFehler, schriftenLaden, STANDARD, type Quelle, type Erkennung, type Optionen, type KiStand } from './aus-bild';
 import { drawDesign, STARTER, ANIMS, FARBROLLEN, leereVorlage, neueId, animEnde, farbe, type DesignVorlage, type El, type ElTyp } from '../shared/design';
 
 // Vorlagen-Designer: hier entsteht die Marke eines Betriebs (Logo, Farben, Schriften, Übergänge)
@@ -33,7 +33,7 @@ function h(tag: string, props: Record<string, any> | null = null, ...kids: Kid[]
 }
 function fill(e: Element, ...kids: Kid[]) { const f = h('div', null, ...kids); e.replaceChildren(...f.childNodes); }
 const ICONS: Record<string, string> = {
-  text: '<path d="M5 6V4h14v2M12 4v16M9 20h6"/>', rect: '<rect x="4" y="6" width="16" height="12" rx="2"/>', circle: '<circle cx="12" cy="12" r="8"/>',
+  text: '<path d="M5 6V4h14v2M12 4v16M9 20h6"/>', list: '<path d="M4 6h9M4 12h9M4 18h9M17 6h3M17 12h3M17 18h3"/>', rect: '<rect x="4" y="6" width="16" height="12" rx="2"/>', circle: '<circle cx="12" cy="12" r="8"/>',
   video: '<rect x="3" y="5" width="13" height="14" rx="2"/><path d="M16 10l5-3v10l-5-3z"/>',
   image: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="M21 16l-5-5-9 9"/>',
   logo: '<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/>',
@@ -284,7 +284,7 @@ function umschalten(id: string) {
   sel = neu.includes(id) ? id : neu[neu.length - 1] || null; mehr = neu.length > 1 ? neu : [];
 }
 const zusatzTaste = (ev: MouseEvent | KeyboardEvent) => ev.shiftKey || ev.ctrlKey || ev.metaKey;
-const elName = (e: El) => ({ text: 'Text', form: e.form === 'kreis' ? 'Kreis' : 'Fläche', bild: 'Bild', logo: 'Logo', qr: 'QR', video: 'Video' } as any)[e.typ] + (e.typ === 'text' || e.typ === 'qr' ? ': ' + (e.text || '').slice(0, 18) : '');
+const elName = (e: El) => ({ text: 'Text', liste: 'Liste', form: e.form === 'kreis' ? 'Kreis' : 'Fläche', bild: 'Bild', logo: 'Logo', qr: 'QR', video: 'Video' } as any)[e.typ] + (e.typ === 'text' || e.typ === 'qr' || e.typ === 'liste' ? ': ' + (e.text || '').slice(0, 18) : e.name ? ': ' + e.name.slice(0, 24) : '');
 // Rahmen um alle gewählten Elemente (in % der Folie).
 function rahmenVon(list: El[]) { const x = Math.min(...list.map(e => e.x)), y = Math.min(...list.map(e => e.y)); return { x, y, w: Math.max(...list.map(e => e.x + e.w)) - x, h: Math.max(...list.map(e => e.y + e.h)) - y }; }
 // Alle gewählten Elemente gemeinsam verschieben (Pfeiltasten, Felder rechts).
@@ -303,6 +303,7 @@ function setze(key: keyof El, val: any) {
 function neuesEl(typ: ElTyp, extra: Partial<El> = {}) {
   const v = V(); if (!v) return; merke();
   const base: El = { id: neueId(), typ, x: 30, y: 30, w: 40, h: 22, anim: 'blende', start: 0, dauer: .8, ...(typ === 'text' ? { text: 'Neuer Text', rolle: 'text', gr: 6, farbe: v.hinter === 'hell' ? 'dunkel' : 'hell', ausr: 'left' } : {}),
+    ...(typ === 'liste' ? { text: 'Cappuccino | 3,20 €\nCafé Crème | 2,90 €\nApfelkuchen | 3,80 €', frei: 'Preisliste', rolle: 'text', gr: 5, farbe: v.hinter === 'hell' ? 'dunkel' : 'hell', w: 44, h: 32 } : {}),
     ...(typ === 'form' ? { fuell: 'primaer', ecken: 8 } : {}), ...(typ === 'logo' ? { x: 70, y: 6, w: 24, h: 14, ausr: 'right' } : {}), ...(typ === 'qr' ? { text: 'https://', frei: 'Link', x: 70, y: 30, w: 22, h: 40, farbe: 'dunkel', fuell: 'hell' } : {}), ...(typ === 'bild' ? { frei: 'Bild', anim: 'kenburns', passt: 'contain' } : {}), ...(typ === 'video' ? { frei: 'Video', x: 8, y: 12, w: 56, h: 76, ecken: 4 } : {}), ...extra } as El;
   beideListen(v).forEach(l => l.push(clone(base))); waehle(base.id); save(); renderVorlagen();
 }
@@ -336,7 +337,7 @@ function malBuehne(now: number) {
 function renderSel() {
   if (!overlay) return; overlay.replaceChildren();
   const ids = gewaehlt(); if (!ids.length) return;
-  const lage = (e: { x: number; y: number; w: number; h: number }) => `left:${e.x}%;top:${e.y}%;width:${e.w}%;height:${e.h}%`;
+  const lage = (e: { x: number; y: number; w: number; h: number; drehung?: number }) => `${e.drehung ? `transform:rotate(${e.drehung}deg);` : ''}left:${e.x}%;top:${e.y}%;width:${e.w}%;height:${e.h}%`;
   if (ids.length === 1) {
     const e = elById(ids[0]);
     overlay.append(h('div', { class: 'sel' + (e.frei ? ' frei' : ''), style: lage(e), 'data-frei': e.frei ? 'Kunde füllt aus: ' + e.frei : null },
@@ -425,8 +426,8 @@ let eigEl: HTMLElement = null, listeEl: HTMLElement = null, zeitEl: HTMLElement 
 function anzeigeWahl(e: El) {
   const jetzt = e.passt || (e.typ === 'logo' ? 'contain' : 'cover');
   return h('div', null, h('span', { class: 'label' }, 'Anzeige'), h('div', { class: 'seg', role: 'group', 'aria-label': 'Anzeige' },
-    ([['contain', 'Ganz zeigen'], ['cover', 'Füllen']] as const).map(([p, l]) => h('button', { 'aria-pressed': String(jetzt === p), onclick: () => setze('passt', p) }, l))),
-    h('span', { class: 'small' }, jetzt === 'contain' ? 'Das ganze Bild ist zu sehen, freie Ränder bleiben leer.' : 'Füllt die Fläche ganz, überstehende Ränder werden abgeschnitten.'));
+    ([['contain', 'Ganz zeigen'], ['cover', 'Füllen'], ...(jetzt === 'fill' ? [['fill', 'Strecken']] : [])] as ['contain' | 'cover' | 'fill', string][]).map(([p, l]) => h('button', { 'aria-pressed': String(jetzt === p), onclick: () => setze('passt', p) }, l))),
+    h('span', { class: 'small' }, jetzt === 'contain' ? 'Das ganze Bild ist zu sehen, freie Ränder bleiben leer.' : jetzt === 'fill' ? 'Wird auf die Fläche gestreckt, gut für Rahmen und Linien.' : 'Füllt die Fläche ganz, überstehende Ränder werden abgeschnitten.'));
 }
 // Lage und Größe, klar getrennt: X/Y = Abstand der oberen linken Ecke vom Rand, Breite/Höhe = Größe. Alles in % der Folie.
 type Lage = { x: number; y: number; w?: number; h?: number };
@@ -453,6 +454,13 @@ function renderEigMehr(ids: string[]) {
     lageFelder({ x: b.x, y: b.y }, (k, wert) => gruppeVerschieben(k === 'x' ? wert - b.x : 0, k === 'y' ? wert - b.y : 0), 'Position der Gruppe'),
     h('span', { class: 'small' }, 'Auf der Folie ziehen bewegt alle zusammen, die Pfeiltasten auch (mit Umschalt in großen Schritten). Umschalt oder Strg + Klick nimmt ein Element dazu oder heraus, Esc hebt die Auswahl auf. Ein Klick in der Liste oben wählt nur dieses Element zum Bearbeiten.')));
 }
+const klemmeGrad = (g: number) => Math.max(-180, Math.min(180, Math.round(g * 10) / 10 || 0));
+// Schrift einer Ebene: normalerweise die der Marke, auf Wunsch fest eine der mitgelieferten.
+function schriftEbene(e: El, k: 'schriftart' | 'preisschrift', label: string) {
+  const id = 'f' + k;
+  return h('div', null, h('label', { for: id }, label), h('select', { id, onchange: (ev: any) => { setze(k, ev.target.value || undefined); useMarke(M()); } },
+    h('option', { value: '', selected: !e[k] }, k === 'preisschrift' ? 'Wie die Namen' : 'Schrift der Marke'), SCHRIFTEN.map(f => h('option', { value: f.name, selected: e[k] === f.name }, f.name + ' · ' + f.art))));
+}
 function renderEig() {
   if (!eigEl) return; const v = V(); if (!v) { eigEl.replaceChildren(); return; }
   const ids = gewaehlt();
@@ -472,11 +480,16 @@ function renderEig() {
     return;
   }
   const num = (k: keyof El, label: string, step = .5) => { const id = 'n' + k; return h('div', null, h('label', { for: id }, label), h('input', { type: 'number', id, step, value: Math.round(((e as any)[k] ?? 0) * 10) / 10, onchange: (ev: any) => setze(k, +ev.target.value) })); };
-  const typName = { text: 'Text', form: 'Fläche', bild: 'Bild', logo: 'Logo', qr: 'QR-Code', video: 'Video' }[e.typ];
+  const typName = { text: 'Text', liste: 'Preisliste', form: 'Fläche', bild: 'Bild', logo: 'Logo', qr: 'QR-Code', video: 'Video' }[e.typ];
   const teile: Kid[] = [];
   if (e.typ === 'text' || e.typ === 'qr') teile.push(h('div', null, h('label', { for: 'eText' }, e.typ === 'qr' ? 'Link' : 'Text'), h('textarea', { id: 'eText', rows: e.typ === 'qr' ? 1 : 3, oninput: (ev: any) => { beideListen().forEach(l => { const x = l.find(y => y.id === e.id); if (x) x.text = ev.target.value; }); save(); } , onfocus: () => merke() }, e.text || '')),
     e.typ === 'text' ? h('span', { class: 'small' }, 'Platzhalter: {name}, {zeiten}, {datum}, {1.2} = Eintrag 1, Spalte 2 aus der Preisliste.') : null);
-  if (e.typ === 'text') teile.push(
+  if (e.typ === 'liste') teile.push(h('div', null, h('label', { for: 'eText' }, 'Einträge'), h('textarea', { id: 'eText', rows: 7, oninput: (ev: any) => { beideListen().forEach(l => { const x = l.find(y => y.id === e.id); if (x) x.text = ev.target.value; }); save(); }, onfocus: () => merke() }, e.text || '')),
+    h('span', { class: 'small' }, 'Eine Zeile pro Eintrag: Name | Preis. Eine Beschreibung darunter: Name | Preis | Beschreibung.'),
+    schriftEbene(e, 'schriftart', 'Schrift'), schriftEbene(e, 'preisschrift', 'Schrift der Preise'),
+    h('div', { class: 'grid2' }, num('gr', 'Schriftgröße', .5), h('label', { class: 'check', style: 'align-self:end;height:30px' }, h('input', { type: 'checkbox', checked: !!e.punkte, onchange: (ev: any) => setze('punkte', ev.target.checked || undefined) }), 'Punkte bis zum Preis')),
+    farbWahl('Schriftfarbe', e.farbe, k => setze('farbe', k)), farbWahl('Farbe der Preise', e.preisfarbe, k => setze('preisfarbe', k), { keine: 'wie die Schrift' }));
+  if (e.typ === 'text') teile.push(schriftEbene(e, 'schriftart', 'Schriftart'),
     h('div', { class: 'grid2' }, h('div', null, h('span', { class: 'label' }, 'Schrift'), h('div', { class: 'seg' }, (['titel', 'text'] as const).map(r => h('button', { 'aria-pressed': String((e.rolle || 'text') === r), onclick: () => setze('rolle', r) }, r === 'titel' ? 'Titel' : 'Text')))),
       num('gr', 'Schriftgröße', .5)),
     h('div', { class: 'grid2' }, h('div', null, h('label', null, 'Stärke'), h('select', { onchange: (ev: any) => setze('gewicht', +ev.target.value) }, [[400, 'Normal'], [500, 'Mittel'], [600, 'Halbfett'], [700, 'Fett'], [800, 'Extrafett']].map(([w, l]) => h('option', { value: w, selected: (e.gewicht || (e.rolle === 'titel' ? 800 : 500)) === w }, l)))),
@@ -513,13 +526,14 @@ function renderEig() {
       h('button', { class: 'btn sm ghost', title: 'Verdoppeln (Strg + D)', 'aria-label': 'Verdoppeln', onclick: verdoppeln }, icon('copy')), h('button', { class: 'btn sm ghost danger', title: 'Löschen (Entf)', 'aria-label': 'Löschen', onclick: loeschen }, icon('trash'))),
       teile,
       lageFelder(e, (k, wert) => { setze(k, wert); renderSel(); }),
+      h('div', null, h('label', { for: 'eDreh' }, 'Drehung in Grad'), h('input', { type: 'number', id: 'eDreh', min: -180, max: 180, step: 1, value: e.drehung || 0, onchange: (ev: any) => { setze('drehung', klemmeGrad(+ev.target.value) || undefined); renderSel(); } })),
       h('div', null, h('label', { for: 'eDeck' }, 'Deckkraft ', h('em', null, Math.round((e.deck ?? 1) * 100) + ' %')), h('input', { type: 'range', id: 'eDeck', min: .05, max: 1, step: .05, value: e.deck ?? 1,
         oninput: (ev: any) => { ev.target.previousSibling.lastChild.textContent = Math.round(ev.target.value * 100) + ' %'; }, onchange: (ev: any) => setze('deck', +ev.target.value === 1 ? undefined : +ev.target.value) }))),
     h('div', { class: 'box' }, h('h3', null, 'Animation'),
       h('select', { 'aria-label': 'Animation', onchange: (ev: any) => { setze('anim', ev.target.value); playAt = performance.now(); renderWerkzeuge(); } }, ANIMS.filter(([a]) => a !== 'kenburns' || e.typ === 'bild').map(([a, l]) => h('option', { value: a, selected: (e.anim || 'keine') === a }, l))),
       (e.anim || 'keine') !== 'keine' ? h('div', { class: 'grid2 zeitfelder' }, num('start', 'Start nach (s)', .1), e.anim !== 'puls' && e.anim !== 'kenburns' ? num('dauer', 'Dauer (s)', .1) : null) : null),
     e.typ !== 'form' ? h('div', { class: 'frei-box' },
-      e.typ === 'video' ? h('span', { class: 'small' }, 'Der Kunde wählt den Film im Panel aus.') : h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: !!e.frei, onchange: (ev: any) => setze('frei', ev.target.checked ? (e.typ === 'bild' ? 'Bild' : e.typ === 'qr' ? 'Link' : 'Text') : undefined) }), 'Kunde darf das im Panel ausfüllen'),
+      e.typ === 'video' ? h('span', { class: 'small' }, 'Der Kunde wählt den Film im Panel aus.') : h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: !!e.frei, onchange: (ev: any) => setze('frei', ev.target.checked ? (e.typ === 'bild' ? 'Bild' : e.typ === 'qr' ? 'Link' : e.typ === 'liste' ? 'Preisliste' : 'Text') : undefined) }), 'Kunde darf das im Panel ausfüllen'),
       e.frei ? h('div', null, h('label', { for: 'eFrei' }, 'Name des Feldes im Panel'), h('input', { type: 'text', id: 'eFrei', value: e.frei, oninput: (ev: any) => { beideListen().forEach(l => { const x = l.find(y => y.id === e.id); if (x) x.frei = ev.target.value || 'Feld'; }); save(); renderSel(); } }))
         : h('span', { class: 'small' }, icon('lock'), ' Gesperrt: bleibt genau so, wie gestaltet.')) : null);
 }
@@ -639,7 +653,7 @@ function renderZeit() {
 function renderWerkzeuge() {
   if (!werkEl) return;
   const add = (typ: ElTyp, ic: string, l: string, extra: Partial<El> = {}) => h('button', { class: 'btn sm', onclick: () => neuesEl(typ, extra) }, icon(ic), l);
-  werkEl.replaceChildren(add('text', 'text', 'Text'), add('form', 'rect', 'Fläche'), add('form', 'circle', 'Kreis', { form: 'kreis', w: 20, h: 35.5 }), add('bild', 'image', 'Bild'), add('video', 'video', 'Video'), add('logo', 'logo', 'Logo'), add('qr', 'qr', 'QR'),
+  werkEl.replaceChildren(add('text', 'text', 'Text'), add('liste', 'list', 'Preisliste'), add('form', 'rect', 'Fläche'), add('form', 'circle', 'Kreis', { form: 'kreis', w: 20, h: 35.5 }), add('bild', 'image', 'Bild'), add('video', 'video', 'Video'), add('logo', 'logo', 'Logo'), add('qr', 'qr', 'QR'),
     h('span', { class: 'sep' }),
     h('div', { class: 'seg', role: 'group', 'aria-label': 'Ausrichtung' }, (['quer', 'hoch'] as const).map(o => h('button', { 'aria-pressed': String(orient === o), onclick: () => { orient = o; renderVorlagen(); } }, o === 'quer' ? 'Quer' : 'Hochkant' + (V() && !V().hoch && o === 'hoch' ? ' (aus Quer)' : '')))),
     h('span', { class: 'grow' }),
@@ -697,12 +711,12 @@ function ausBildOeffnen() {
   };
   const ohneKi = async () => {
     if (!q?.svg) return; laeuft = true; fehler = null; zeichne();
-    try { erk = await erkennungAusSvg(q); } catch (e) { fehler = { code: 'SVG', text: 'Die SVG-Datei ließ sich nicht zerlegen: ' + (e as Error).message }; }
+    try { await schriftenLaden(); erk = await erkennungAusSvg(q); } catch (e) { fehler = { code: 'SVG', text: 'Die SVG-Datei ließ sich nicht zerlegen: ' + (e as Error).message }; }
     laeuft = false; zeichne();
   };
   const mitKi = async () => {
     if (!q) return; laeuft = true; fehler = null; zeichne();
-    try { const r = await kiErkennen(q); erk = r.erkennung; rest = r.rest; if (stand && r.rest != null) stand = { ...stand, genutzt: (stand.grenze ?? 0) - r.rest }; }
+    try { const [r] = await Promise.all([kiErkennen(q), schriftenLaden()]); erk = r.erkennung; rest = r.rest; if (stand && r.rest != null) stand = { ...stand, genutzt: (stand.grenze ?? 0) - r.rest }; }
     catch (e) { fehler = e instanceof KiFehler ? { code: e.code, text: e.message } : { code: 'KI_FEHLER', text: 'Die KI ist gerade nicht erreichbar.' }; }
     laeuft = false; zeichne();
   };
@@ -743,21 +757,26 @@ function ausBildOeffnen() {
       const knoepfe = h('div', { class: 'row' },
         svg ? h('button', { class: 'btn primary', disabled: laeuft, onclick: ohneKi }, icon('layout'), 'Ebenen übernehmen (ohne KI)') : null,
         h('button', { class: 'btn' + (svg ? '' : ' primary'), disabled: laeuft || !kiMoeglich || stand?.pro === false || stand?.angemeldet === false, onclick: mitKi }, icon('wand'), erk && !svg ? 'Noch einmal erkennen' : 'Mit KI erkennen', h('span', { class: 'badge pro' }, 'Pro')));
-      const rechts = laeuft ? h('div', { class: 'ab-platz', role: 'status' }, h('span', { class: 'ab-spinner', 'aria-hidden': 'true' }), svg && !stand?.pro ? 'Ebenen werden gelesen …' : 'Die KI liest das Bild. Das dauert meist 20 bis 60 Sekunden.')
+      const rechts = laeuft ? h('div', { class: 'ab-platz', role: 'status' }, h('span', { class: 'ab-spinner', 'aria-hidden': 'true' }), svg && !stand?.pro ? 'Ebenen werden gelesen …' : 'Die KI liest das Bild. Das dauert meist 30 bis 90 Sekunden.')
         : r ? leinwand((x, w, hh, t) => { useMarke(M()); drawDesign(x, w, hh, daten(M()), opt.animieren ? t : 99, r.vorlage, {}, { platz: true }); }, 5)
         : h('div', { class: 'ab-platz' + (fehler ? ' mit-fehler' : '') }, fehler ? fehlerText() : svg ? 'SVG erkannt. Die Ebenen lassen sich direkt lesen.' : 'Noch nicht erkannt.', knoepfe);
       if (r && !laeuft && rechts.tagName === 'CANVAS') { rechts.classList.add('ab-bild'); rechts.setAttribute('aria-label', 'Ergebnis: ' + zusammenfassung(r.vorlage)); rechts.style.aspectRatio = r.hoch ? '9 / 16' : '16 / 9'; }
       inhalt = h('div', { class: 'ab-inhalt' },
         h('div', { class: 'ab-vergleich' },
           h('figure', null, h('figcaption', null, 'Original'), h('img', { class: 'ab-bild', src: quelleUrl, alt: 'Original: ' + q.name })),
-          h('figure', null, h('figcaption', null, r ? 'Ergebnis in deiner Marke' : 'Ergebnis'), rechts)),
+          h('figure', null, h('figcaption', null, 'Ergebnis'), rechts)),
         r ? h('p', { class: 'ab-ergebnis' }, h('b', null, r.vorlage.name), ' · ', zusammenfassung(r.vorlage), rest != null ? ` · noch ${rest} Analysen diesen Monat` : '') : null,
+        r && erk?.kontext ? h('p', { class: 'small ab-kontext' }, 'Erkannt: ', [erk.kontext.branche, erk.kontext.art, erk.kontext.stil].filter(Boolean).join(' · ')) : null,
+        r && erk?.hinweis ? h('p', { class: 'ab-hinweis' }, erk.hinweis) : null,
         fehler && r ? fehlerText() : null,
         h('div', { class: 'ab-optionen' },
           h('div', { class: 'seg', role: 'group', 'aria-label': 'Farben' }, ([['bild', 'Farben wie im Bild'], ['marke', 'In Markenfarben']] as const).map(([k, l]) => h('button', { 'aria-pressed': String(opt.farben === k), onclick: () => { opt.farben = k; zeichne(); } }, l))),
+          h('div', { class: 'seg', role: 'group', 'aria-label': 'Schriften' }, ([['bild', 'Schriften wie im Bild'], ['marke', 'Schriften der Marke']] as const).map(([k, l]) => h('button', { 'aria-pressed': String(opt.schriften === k), onclick: () => { opt.schriften = k; zeichne(); } }, l))),
+          erk?.elemente.some(e => e.beispiel || e.zeilen?.some(x => x.beispiel)) ? check('beispiele', 'Platzhalter durch passende Beispiele ersetzen', opt.beispiele, v => opt.beispiele = v) : null,
+          erk?.elemente.some(e => e.freistellen) ? check('freistellen', 'Motive freistellen', opt.freistellen, v => opt.freistellen = v) : null,
           check('felder', 'Preise, Überschriften und Fotos als Felder freigeben', opt.felder, v => opt.felder = v),
           check('animieren', 'Animationen vorschlagen', opt.animieren, v => opt.animieren = v),
-          check('textWeg', 'Texte und Formen aus ausgeschnittenen Fotos entfernen', opt.textWeg, v => opt.textWeg = v)),
+          check('textWeg', 'Texte und Formen aus ausgeschnittenen Bildern entfernen', opt.textWeg, v => opt.textWeg = v)),
         r ? knoepfe : null,
         q.art === 'bild' || erk ? kiZeile() : null);
     }

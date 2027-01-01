@@ -1,6 +1,6 @@
 // Eigene Vorlagen aus dem Vorlagen-Designer.
 //
-// Eine Design-Vorlage ist eine Liste von Elementen (Text, Fläche, Bild, Video, Logo, QR-Code) mit Lage, Farbe,
+// Eine Design-Vorlage ist eine Liste von Elementen (Text, Preisliste, Fläche, Bild, Video, Logo, QR-Code) mit Lage, Farbe,
 // Schrift und Animation, einmal für quer und auf Wunsch eigens für hoch. Farben und Schriften sind Rollen
 // der Marke ("primaer", "titel"), keine festen Werte: Ändert sich die Marke, ändern sich alle Vorlagen mit.
 //
@@ -10,10 +10,13 @@
 //
 // Video-Ebenen sind immer freie Felder: Der Film kommt aus den Medien des Kunden im Panel (Wert = Nummer der Datei),
 // nicht aus der Vorlage. So bleibt das Markenpaket klein. Wer zeichnet, gibt mit d.video(nummer) das <video> dazu.
+//
+// Preislisten (typ 'liste') haben eine Zeile pro Eintrag: „Name | Preis | Beschreibung“ (Preis und Beschreibung dürfen
+// fehlen). Die Namen stehen links, die Preise rechtsbündig, die Zeilen verteilen sich gleichmäßig auf die Höhe.
 import { font, wrap, rr, pal, DISP, BODY } from './templates';
 import { drawQR } from './bausteine';
 
-export type ElTyp = 'text' | 'form' | 'bild' | 'logo' | 'qr' | 'video';
+export type ElTyp = 'text' | 'liste' | 'form' | 'bild' | 'logo' | 'qr' | 'video';
 export type Anim = 'keine' | 'blende' | 'hoch' | 'links' | 'rechts' | 'zoom' | 'pop' | 'schreiben' | 'puls' | 'kenburns';
 export type Farbe = string;   // 'primaer' | 'zweit' | 'dunkel' | 'hell' | '#rrggbb'
 export interface El {
@@ -21,9 +24,13 @@ export interface El {
   x: number; y: number; w: number; h: number;      // Prozent der Folie
   text?: string;                                    // Text oder Link (QR). Platzhalter: {name}, {zeiten}, {datum}, {1.2} = Eintrag 1, Spalte 2
   rolle?: 'titel' | 'text'; gr?: number; gewicht?: number; ausr?: 'left' | 'center' | 'right'; vert?: 'oben' | 'mitte' | 'unten'; gross?: boolean;
+  schriftart?: string;                              // feste Schrift (Name aus SCHRIFTEN) statt der Rolle, z. B. aus „Vorlage aus Bild“
+  preisschrift?: string; preisfarbe?: Farbe; punkte?: boolean;   // Liste: eigene Schrift/Farbe für Preise, Punkte zwischen Name und Preis
+  drehung?: number;                                 // Grad im Uhrzeigersinn, gedreht um die Mitte
+  name?: string;                                    // was die Ebene zeigt („Steak mit Gemüse“), nur für die Anzeige im Designer
   farbe?: Farbe; fuell?: Farbe; form?: 'rechteck' | 'kreis'; ecken?: number; deck?: number;
   hinterlegt?: Farbe;                               // Text: Farbfläche hinter jeder Zeile (wie ein Textmarker), nur Rollen der Marke
-  bild?: string; passt?: 'cover' | 'contain';
+  bild?: string; passt?: 'cover' | 'contain' | 'fill';   // fill = verzerrt auf die ganze Fläche (Rahmen, Linien)
   anim?: Anim; start?: number; dauer?: number;
   frei?: string;                                    // Beschriftung, wenn der Kunde dieses Element im Panel ausfüllen darf
 }
@@ -53,6 +60,15 @@ export function bildVon(src: string) {
   const i = bilder.get(src); return i.complete && i.naturalWidth ? i : null;
 }
 
+/** Zeilen einer Preisliste: „Name | Preis | Beschreibung“. Ohne Strich wird ein Preis am Zeilenende erkannt. */
+export function listenZeilen(text: string): { name: string; preis: string; info: string }[] {
+  return (text || '').split('\n').map(z => z.trim()).filter(Boolean).map(z => {
+    const t = z.split('|').map(x => x.trim());
+    if (t.length === 1) { const m = /^(.*\S)\s+((?:ab\s+)?(?:[€$£]|CHF|EUR)?\s?\d+(?:[.,]\d{1,2})?(?:\s?(?:€|EUR|CHF|Fr\.?|[.,]-+))?)$/.exec(z); if (m && /[€$£]|CHF|EUR|Fr|[.,]\d{2}$/.test(m[2])) return { name: m[1], preis: m[2], info: '' }; }
+    return { name: t[0], preis: t[1] || '', info: t.slice(2).join(' | ') };
+  });
+}
+
 const clamp = (v: number) => Math.max(0, Math.min(1, v));
 const easeOut = (p: number) => 1 - (1 - p) ** 3;
 const backOut = (p: number) => { const c = 1.7; return 1 + (c + 1) * (p - 1) ** 3 + c * (p - 1) ** 2; };
@@ -77,6 +93,7 @@ export function drawDesign(ctx: CanvasRenderingContext2D, w: number, h: number, 
     else if (a === 'pop') { ctx.globalAlpha *= clamp(p * 3); sc(Math.max(.01, backOut(p))); }
     else if (a === 'puls') { ctx.globalAlpha *= clamp((t - st) * 3); sc(1 + .035 * Math.sin(Math.max(0, t - st) * 3.2)); }
     if (p <= 0 && a !== 'kenburns' && a !== 'puls') { ctx.restore(); continue; }
+    if (el.drehung) { ctx.translate(cx, cy); ctx.rotate(el.drehung * Math.PI / 180); ctx.translate(-cx, -cy); }
     const val = el.frei && werte[el.id] != null && werte[el.id] !== '' ? werte[el.id] : null;
     if (el.typ === 'form') {
       ctx.fillStyle = farbe(el.fuell || 'primaer', d);
@@ -89,8 +106,9 @@ export function drawDesign(ctx: CanvasRenderingContext2D, w: number, h: number, 
         const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
         let s = (el.passt || (el.typ === 'logo' ? 'contain' : 'cover')) === 'contain' ? Math.min(bw / iw, bh / ih) : Math.max(bw / iw, bh / ih);
         if (a === 'kenburns') s *= 1 + .08 * clamp((t - st) / 12);
-        const dx = el.typ === 'logo' ? (el.ausr === 'left' ? x : el.ausr === 'right' ? x + bw - iw * s : cx - iw * s / 2) : cx - iw * s / 2;
-        ctx.drawImage(img, dx, cy - ih * s / 2, iw * s, ih * s);
+        if (el.passt === 'fill') ctx.drawImage(img, x, y, bw, bh);
+        else { const dx = el.typ === 'logo' ? (el.ausr === 'left' ? x : el.ausr === 'right' ? x + bw - iw * s : cx - iw * s / 2) : cx - iw * s / 2;
+        ctx.drawImage(img, dx, cy - ih * s / 2, iw * s, ih * s); }
       } else if (el.typ === 'logo') {
         font(ctx, 800, Math.min(bh * .5, u * 6), DISP); ctx.fillStyle = farbe(el.farbe || 'tinte', d); ctx.textBaseline = 'middle'; ctx.textAlign = el.ausr || 'center';
         ctx.fillText(d.name || 'Logo', el.ausr === 'left' ? x : el.ausr === 'right' ? x + bw : cx, cy);
@@ -114,10 +132,12 @@ export function drawDesign(ctx: CanvasRenderingContext2D, w: number, h: number, 
       ctx.restore();
     } else if (el.typ === 'qr') {
       const s = Math.min(bw, bh); drawQR(ctx, platzhalter(val || el.text || '', d), cx - s / 2, cy - s / 2, s, farbe(el.farbe || 'dunkel', d), farbe(el.fuell || 'hell', d));
+    } else if (el.typ === 'liste') {
+      zeichneListe(ctx, el, platzhalter(val ?? el.text ?? '', d), x, y, bw, bh, u, d);
     } else {
       let txt = platzhalter(val ?? el.text ?? '', d); if (el.gross) txt = txt.toUpperCase();
       if (a === 'schreiben') txt = txt.slice(0, Math.round(txt.length * p));
-      const fam = el.rolle === 'titel' ? DISP : BODY, wt = el.gewicht || (el.rolle === 'titel' ? 800 : 500);
+      const fam = familie(el.schriftart, el.rolle), wt = el.gewicht || (el.rolle === 'titel' ? 800 : 500);
       // Hinterlegter Text: jede Zeile bekommt eine Farbfläche, so breit wie die Zeile plus etwas Rand.
       // Die Zeilen liegen dann dichter beieinander, die Flächen schließen ohne Lücke aneinander an.
       const hl = el.hinterlegt ? farbe(el.hinterlegt, d) : null, zh = hl ? 1.3 : 1.12, rand = (s: number) => hl ? s * .3 : 0;
@@ -140,6 +160,31 @@ export function drawDesign(ctx: CanvasRenderingContext2D, w: number, h: number, 
     }
     ctx.restore();
   }
+}
+
+const familie = (schriftart: string | undefined, rolle: El['rolle']) => { const r = rolle === 'titel' ? DISP : BODY; return schriftart ? `"${schriftart}", ${r}` : r; };
+// Preisliste: Namen links, Preise rechtsbündig, Beschreibung klein darunter. Passt etwas nicht, wird alles gemeinsam kleiner.
+function zeichneListe(ctx: CanvasRenderingContext2D, el: El, text: string, x: number, y: number, bw: number, bh: number, u: number, d: any) {
+  const zeilen = listenZeilen(text); if (!zeilen.length) return;
+  const gross = (s: string) => el.gross ? s.toUpperCase() : s, wt = el.gewicht || 500;
+  const fName = familie(el.schriftart, el.rolle), fPreis = el.preisschrift ? familie(el.preisschrift, el.rolle) : fName, wPreis = Math.max(600, wt), KLEIN = .6;
+  const mitInfo = zeilen.some(z => z.info), rh = bh / zeilen.length, bedarf = mitInfo ? 1.1 + KLEIN * 1.15 : 1.1;
+  let size = (el.gr || 4) * u;
+  const breit = (s: number) => Math.max(...zeilen.map(z => {
+    font(ctx, wPreis, s, fPreis); const p = z.preis ? ctx.measureText(z.preis).width + s * .6 : 0;
+    font(ctx, wt, s, fName); const n = ctx.measureText(gross(z.name)).width;
+    font(ctx, 400, s * KLEIN, fName); return Math.max(n + p, z.info ? ctx.measureText(z.info).width + p : 0);
+  }));
+  for (let i = 0; i < 40 && size > u * 1.2 && (size * bedarf > rh || breit(size) > bw); i++) size *= .94;
+  ctx.textBaseline = 'alphabetic';
+  zeilen.forEach((z, i) => {
+    const hoehe = size * (z.info ? bedarf : 1.1), base = y + rh * i + (rh - hoehe) / 2 + size * .88, name = gross(z.name);
+    let px = x + bw;
+    if (z.preis) { font(ctx, wPreis, size, fPreis); ctx.textAlign = 'right'; ctx.fillStyle = farbe(el.preisfarbe || el.farbe, d); ctx.fillText(z.preis, x + bw, base); px -= ctx.measureText(z.preis).width; }
+    font(ctx, wt, size, fName); ctx.textAlign = 'left'; ctx.fillStyle = farbe(el.farbe, d); ctx.fillText(name, x, base);
+    if (el.punkte && z.preis) { const r = size * .035; for (let q = x + ctx.measureText(name).width + size * .35; q < px - size * .3; q += size * .24) { ctx.beginPath(); ctx.arc(q, base - r, r, 0, 7); ctx.fill(); } }
+    if (z.info) { const a = ctx.globalAlpha; ctx.globalAlpha = a * .8; font(ctx, 400, size * KLEIN, fName); ctx.fillText(z.info, x, base + size * KLEIN * 1.25); ctx.globalAlpha = a; }
+  });
 }
 
 // Wie lange die Animationen einer Vorlage dauern (für "Abspielen" im Designer).

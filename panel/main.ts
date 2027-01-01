@@ -945,7 +945,7 @@ const vorlageVon = (b: Baustein) => S.marke && S.marke.vorlagen.find(v => v.id =
 // Eigene Vorlage: der Kunde füllt nur die Felder aus, die beim Gestalten freigegeben wurden.
 function designFelder(b: Baustein, mitVideo = true) {
   const v = vorlageVon(b); if (!v) return [];
-  return freieFelder(v).filter(el => mitVideo || el.typ !== 'video').map(el => ({ k: el.id, label: el.frei, ph: el.typ === 'bild' || el.typ === 'video' ? '' : el.text || '', type: el.typ === 'bild' || el.typ === 'video' ? el.typ : el.typ === 'qr' ? 'url' : 'text', wide: el.typ !== 'text' || (el.text || '').length > 24 }));
+  return freieFelder(v).filter(el => mitVideo || el.typ !== 'video').map(el => ({ k: el.id, label: el.frei, text: el.text || '', ph: el.typ === 'bild' || el.typ === 'video' ? '' : el.text || '', type: el.typ === 'bild' || el.typ === 'video' || el.typ === 'liste' ? el.typ : el.typ === 'qr' ? 'url' : 'text', wide: el.typ !== 'text' || (el.text || '').length > 24 }));
 }
 function renderExtras(p: HTMLElement, c: Cfg, repaint: (f?: string) => void) {
   const list = c.extras, L = c.leiste, M = markeOf(c);
@@ -974,6 +974,11 @@ function renderExtras(p: HTMLElement, c: Cfg, repaint: (f?: string) => void) {
         if (fd.type === 'bild') return h('div', { class: 'wide' }, h('span', { class: 'label' }, fd.label), h('div', { class: 'logo' }, b.f[fd.k] ? h('img', { src: b.f[fd.k], alt: '' }) : null,
           h('span', { class: 'btn sm file' }, icon('upload'), b.f[fd.k] ? 'Bild ersetzen' : 'Eigenes Bild', h('input', { type: 'file', accept: 'image/*', 'aria-label': fd.label, onchange: async (e: any) => { const f = e.target.files[0]; if (!f) return; b.f[fd.k] = await bildKlein(f); repaint(); } })),
           b.f[fd.k] ? h('button', { class: 'btn ghost sm', onclick: () => { delete b.f[fd.k]; repaint(); } }, 'Bild der Vorlage') : h('span', { class: 'small' }, 'Ohne eigenes Bild bleibt das Bild aus der Vorlage.')));
+        if (fd.type === 'liste') {
+          // Preisliste: startet mit den Einträgen der Vorlage, damit man nur den einen Preis ändert und nicht alles neu tippt.
+          return h('div', { class: 'wide' }, h('label', { for: id }, fd.label), h('textarea', { id, rows: Math.min(10, Math.max(3, (b.f[fd.k] || fd.text).split('\n').length + 1)), oninput: (e: any) => { b.f[fd.k] = e.target.value; changed(); } }, b.f[fd.k] || fd.text),
+            h('span', { class: 'small' }, 'Eine Zeile pro Eintrag: Name | Preis'));
+        }
         const inp = isQ ? h('textarea', { id, rows: 2, placeholder: fd.ph || '', oninput: (e: any) => { b.f[fd.k] = e.target.value; changed(); } }, b.f[fd.k] || '')
           : h('input', { id, type: fd.type || 'text', value: b.f[fd.k] || '', placeholder: fd.ph || '', oninput: (e: any) => { b.f[fd.k] = e.target.value; if (fd.k === 'until') { b.to = (e.target.value || '').slice(0, 10) || undefined; } changed(); } });
         return h('div', { class: fd.wide ? 'wide' : null }, h('label', { for: id }, fd.label), inp);

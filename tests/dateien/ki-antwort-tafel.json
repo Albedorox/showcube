@@ -1,0 +1,234 @@
+{
+ "kontext": {
+  "branche": "Gastronomie",
+  "art": "Speisekarte",
+  "stil": "Kreidetafel, Vintage",
+  "aufbau": "Links Hauptgerichte mit Foto, rechts Getränke."
+ },
+ "name": "Kreidetafel-Speisekarte",
+ "hinweis": "Beispieltexte im Bild: Bitte durch deine Gerichte ersetzen.",
+ "hintergrund_art": "struktur",
+ "hintergrund": "#30332f",
+ "verlauf": "",
+ "farben": {
+  "primaer": "#30332f",
+  "zweit": "#8c8e8a",
+  "dunkel": "#1f201e",
+  "hell": "#f4f4f0"
+ },
+ "elemente": [
+  {
+   "art": "linien",
+   "beschreibung": "Rahmen",
+   "links": 22,
+   "oben": 24,
+   "rechts": 2376,
+   "unten": 1318
+  },
+  {
+   "art": "text",
+   "text": "Restaurant Name",
+   "beispiel": "{name}",
+   "rolle": "titel",
+   "gewicht": 700,
+   "ausrichtung": "left",
+   "vertikal": "mitte",
+   "grossbuchstaben": false,
+   "drehung": 0,
+   "hinterlegt": "",
+   "feld": "",
+   "schriftart": "Dancing Script",
+   "farbe": "#f4f4f0",
+   "links": 164,
+   "oben": 110,
+   "rechts": 1182,
+   "unten": 292,
+   "zeilenhoehe": 176
+  },
+  {
+   "art": "text",
+   "text": "MENU",
+   "beispiel": "SPEISEN",
+   "rolle": "titel",
+   "gewicht": 800,
+   "ausrichtung": "left",
+   "vertikal": "mitte",
+   "grossbuchstaben": true,
+   "drehung": 0,
+   "hinterlegt": "",
+   "feld": "",
+   "schriftart": "Rokkitt",
+   "farbe": "#f4f4f0",
+   "links": 156,
+   "oben": 294,
+   "rechts": 790,
+   "unten": 548,
+   "zeilenhoehe": 220
+  },
+  {
+   "art": "bild",
+   "beschreibung": "Steak auf Teller",
+   "freistellen": true,
+   "ecken": 0,
+   "feld": "Foto Hauptgericht",
+   "links": 140,
+   "oben": 598,
+   "rechts": 700,
+   "unten": 984
+  },
+  {
+   "art": "liste",
+   "zeilen": [
+    {
+     "name": "Dish Name",
+     "preis": "$10",
+     "info": "",
+     "beispiel": "Rumpsteak | 24,90 €"
+    },
+    {
+     "name": "Dish Name",
+     "preis": "$12",
+     "info": "",
+     "beispiel": "Schnitzel | 16,90 €"
+    },
+    {
+     "name": "Dish Name",
+     "preis": "$17",
+     "info": "",
+     "beispiel": "Zanderfilet | 21,90 €"
+    }
+   ],
+   "preisschrift": "Rokkitt",
+   "gewicht": 600,
+   "grossbuchstaben": false,
+   "punkte": false,
+   "feld": "Hauptgerichte",
+   "schriftart": "Dancing Script",
+   "farbe": "#f4f4f0",
+   "links": 754,
+   "oben": 634,
+   "rechts": 1260,
+   "unten": 942,
+   "zeilenhoehe": 72
+  },
+  {
+   "art": "linien",
+   "beschreibung": "Punktlinie",
+   "links": 124,
+   "oben": 1050,
+   "rechts": 1298,
+   "unten": 1078
+  },
+  {
+   "art": "bild",
+   "beschreibung": "Banner",
+   "freistellen": true,
+   "ecken": 0,
+   "feld": "",
+   "links": 1482,
+   "oben": 142,
+   "rechts": 2204,
+   "unten": 312
+  },
+  {
+   "art": "text",
+   "text": "COLD DRINKS",
+   "beispiel": "KALTGETRÄNKE",
+   "rolle": "titel",
+   "gewicht": 600,
+   "ausrichtung": "center",
+   "vertikal": "mitte",
+   "grossbuchstaben": true,
+   "drehung": 0,
+   "hinterlegt": "",
+   "feld": "",
+   "schriftart": "Oswald",
+   "farbe": "#f4f4f0",
+   "links": 1622,
+   "oben": 158,
+   "rechts": 2072,
+   "unten": 288,
+   "zeilenhoehe": 92
+  },
+  {
+   "art": "liste",
+   "zeilen": [
+    {
+     "name": "Drink Name",
+     "preis": "$5.50",
+     "info": "",
+     "beispiel": "Apfelschorle | 3,90 €"
+    },
+    {
+     "name": "Drink Name",
+     "preis": "$6.50",
+     "info": "",
+     "beispiel": "Hugo | 7,50 €"
+    }
+   ],
+   "preisschrift": "Rokkitt",
+   "gewicht": 600,
+   "grossbuchstaben": false,
+   "punkte": false,
+   "feld": "Getränke",
+   "schriftart": "Dancing Script",
+   "farbe": "#f4f4f0",
+   "links": 1478,
+   "oben": 360,
+   "rechts": 2202,
+   "unten": 566,
+   "zeilenhoehe": 72
+  },
+  {
+   "art": "bild",
+   "beschreibung": "Tasse",
+   "freistellen": true,
+   "ecken": 0,
+   "feld": "",
+   "links": 1522,
+   "oben": 664,
+   "rechts": 1926,
+   "unten": 1098
+  },
+  {
+   "art": "text",
+   "text": "HAPPY",
+   "beispiel": "",
+   "rolle": "titel",
+   "gewicht": 700,
+   "ausrichtung": "left",
+   "vertikal": "mitte",
+   "grossbuchstaben": true,
+   "drehung": -12,
+   "hinterlegt": "",
+   "feld": "",
+   "schriftart": "Rokkitt",
+   "farbe": "#f4f4f0",
+   "links": 1958,
+   "oben": 774,
+   "rechts": 2264,
+   "unten": 930,
+   "zeilenhoehe": 96
+  },
+  {
+   "art": "text",
+   "text": "Täglich frisch",
+   "beispiel": "",
+   "rolle": "titel",
+   "gewicht": 400,
+   "ausrichtung": "left",
+   "vertikal": "mitte",
+   "grossbuchstaben": false,
+   "drehung": 0,
+   "hinterlegt": "",
+   "feld": "",
+   "schriftart": "Caveat",
+   "farbe": "#f4f4f0",
+   "links": 164,
+   "oben": 1136,
+   "rechts": 486,
+   "unten": 1226,
+   "zeilenhoehe": 76
+  }
+ ]
+}

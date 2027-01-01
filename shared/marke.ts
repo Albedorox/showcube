@@ -33,6 +33,14 @@ export const SCHRIFTEN = [
   { name: 'Playfair Display', art: 'Serif, edel' },
   { name: 'Oswald', art: 'Schmal, laut' },
   { name: 'Nunito', art: 'Rund, freundlich' },
+  { name: 'Montserrat', art: 'Geometrisch, modern' },
+  { name: 'Lora', art: 'Serif, ruhig' },
+  { name: 'Rokkitt', art: 'Slab Serif, Vintage' },
+  { name: 'Alfa Slab One', art: 'Slab Serif, sehr fett' },
+  { name: 'Bebas Neue', art: 'Plakat, nur Großbuchstaben' },
+  { name: 'Lobster', art: 'Schreibschrift, kräftig' },
+  { name: 'Dancing Script', art: 'Schreibschrift, schwungvoll' },
+  { name: 'Caveat', art: 'Handschrift, Kreide' },
 ];
 export const UEBERGAENGE: [Uebergang, string][] = [['blende', 'Überblenden'], ['schieben', 'Schieben'], ['zoom', 'Zoomen'], ['hart', 'Harter Schnitt']];
 
@@ -74,7 +82,10 @@ export function useMarke(m: Marke | null | undefined): Promise<unknown> {
   const w: Promise<unknown>[] = [];
   if (m.schrift.titel.data) w.push(ladeSchrift(t, m.schrift.titel.data));
   if (m.schrift.text.data) w.push(ladeSchrift(b, m.schrift.text.data));
-  if (document.fonts) { w.push(document.fonts.load(`800 20px "${t}"`).catch(() => {}), document.fonts.load(`500 20px "${b}"`).catch(() => {})); }
+  if (document.fonts) { w.push(document.fonts.load(`800 20px "${t}"`).catch(() => {}), document.fonts.load(`500 20px "${b}"`).catch(() => {}));
+    // Schriften, die einzelne Ebenen eigener Vorlagen fest gewählt haben (z. B. aus „Vorlage aus Bild“)
+    const extra = new Set((m.vorlagen || []).flatMap(v => [...v.quer, ...(v.hoch || [])]).flatMap(e => [e.schriftart, e.preisschrift]).filter(Boolean));
+    extra.forEach(f => w.push(document.fonts.load(`700 20px "${f}"`).catch(() => {}))); }
   return Promise.all(w);
 }
 
