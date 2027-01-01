@@ -1,4 +1,5 @@
-/* Weitere Schriften für das Marken-Kit (Vorlagen-Designer). Ebenfalls SIL Open Font License 1.1. */
+/* Weitere Schriften für das Marken-Kit (Vorlagen-Designer) und für „Vorlage aus Bild“. Ebenfalls SIL Open Font License 1.1.
+   Schriften mit nur einer Stärke gelten für alle Stärken (100 900), sonst macht der Browser sie künstlich fett. */
 @font-face {
   font-family: "Playfair Display";
   font-style: normal;
@@ -19,4 +20,60 @@
   font-display: swap;
   font-weight: 200 1000;
   src: url("@fontsource-variable/nunito/files/nunito-latin-wght-normal.woff2") format("woff2-variations");
+}
+@font-face {
+  font-family: "Montserrat";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url("@fontsource-variable/montserrat/files/montserrat-latin-wght-normal.woff2") format("woff2-variations");
+}
+@font-face {
+  font-family: "Lora";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400 700;
+  src: url("@fontsource-variable/lora/files/lora-latin-wght-normal.woff2") format("woff2-variations");
+}
+@font-face {
+  font-family: "Rokkitt";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url("@fontsource-variable/rokkitt/files/rokkitt-latin-wght-normal.woff2") format("woff2-variations");
+}
+@font-face {
+  font-family: "Dancing Script";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400 700;
+  src: url("@fontsource-variable/dancing-script/files/dancing-script-latin-wght-normal.woff2") format("woff2-variations");
+}
+@font-face {
+  font-family: "Bebas Neue";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url("@fontsource/bebas-neue/files/bebas-neue-latin-400-normal.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Alfa Slab One";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url("@fontsource/alfa-slab-one/files/alfa-slab-one-latin-400-normal.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Lobster";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url("@fontsource/lobster/files/lobster-latin-400-normal.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Caveat";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url("@fontsource/caveat/files/caveat-latin-700-normal.woff2") format("woff2");
 }

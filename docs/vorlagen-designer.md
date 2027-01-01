@@ -7,7 +7,7 @@ und kann er Design und Animation selbst einstellen?“ Antwort: ja, in zwei Stuf
 
 Logo hochladen, Haupt- und Zweitfarbe kommen automatisch aus dem Logo, dazu Dunkel und Hell.
 Alternativ ein vordefiniertes Farbset wählen. Jede Farbe bleibt frei wählbar (Farbwähler oder Hex-Wert). Dazu kommen
-zwei Schriften (fünf mitgelieferte oder eine eigene Datei) und der Übergang zwischen den Folien
+zwei Schriften (13 mitgelieferte, von sachlich über Tafel bis Schreibschrift, oder eine eigene Datei) und der Übergang zwischen den Folien
 (Überblenden, Schieben, Zoomen, harter Schnitt, mit Dauer). Der Designer zeigt den Kontrast, damit
 die Speisekarte lesbar bleibt.
 
@@ -18,7 +18,7 @@ ein langsam drehendes Muster aus abgerundeten Quadraten in den Markenfarben. So 
 
 ## 2. Eigene Vorlagen (Kunde selbst oder Agentur)
 
-Freie Gestaltung mit Text, Fläche, Kreis, Bild, Video, Logo und QR-Code. Pro Element:
+Freie Gestaltung mit Text, Preisliste, Fläche, Kreis, Bild, Video, Logo und QR-Code. Pro Element:
 
 - Lage und Größe, eigene Fassung für hochkant möglich. Rechts steht beides klar getrennt: **Position** mit X
   (Abstand vom linken Rand) und Y (Abstand vom oberen Rand) der oberen linken Ecke, darunter **Größe** mit Breite
@@ -27,7 +27,13 @@ Freie Gestaltung mit Text, Fläche, Kreis, Bild, Video, Logo und QR-Code. Pro El
   neben den vier Markenfarben den beschrifteten Knopf **„Eigene Farbe“**, der den Farbwähler öffnet. Über den Feldern
   steht, was gerade gilt, z. B. „Schriftfarbe: Hell“ oder „Füllfarbe: Eigene Farbe #00aa44“. Das gilt bei Text,
   Fläche, Kreis, QR-Code und beim Hintergrund der Vorlage.
-- Schrift als Rolle (Titel, Text). Zu langer Text wird kleiner, nie abgeschnitten.
+- Schrift als Rolle (Titel, Text). Zu langer Text wird kleiner, nie abgeschnitten. Unter „Schriftart“ lässt sich ein
+  einzelner Text fest auf eine der mitgelieferten Schriften stellen, dann folgt er der Marke nicht mehr. „Drehung in Grad“
+  stellt Text schräg, z. B. auf einem Banner.
+- **Preisliste** (Knopf „Preisliste“): eine Zeile pro Eintrag, `Name | Preis` oder `Name | Preis | Beschreibung`. Die Namen
+  stehen links, die Preise rechtsbündig untereinander, auf Wunsch mit Punkten dazwischen, eigener Schrift und Farbe für die
+  Preise. Passt es nicht, wird die ganze Liste kleiner. Im Panel ist das ein Textfeld, in dem die Einträge der Vorlage schon
+  stehen: Der Kunde ändert nur den einen Preis.
 - **Bild**: Unter „Anzeige“ wählst du „Ganz zeigen“ (das ganze Bild ist zu sehen, freie Ränder bleiben leer) oder
   „Füllen“ (füllt die Fläche, überstehende Ränder werden abgeschnitten). Ein neues Bild-Element und jedes Bild, das du
   in ein Element ohne eigene Einstellung hochlädst, starten mit „Ganz zeigen“, damit nichts überraschend abgeschnitten
@@ -95,7 +101,7 @@ designer.html  ──Markenpaket (showcube-marke.json)──►  panel.html (Vor
 - Im Editor einer Slideshow: unter „Bausteine“ eigene Vorlagen einfügen, dort nur die freien Felder.
   Die Marke lässt sich pro Slideshow abschalten.
 - Code: `shared/marke.ts` (Marke, Schriften, Farben aus dem Logo), `shared/design.ts` (Elemente,
-  Zeichnen, Animationen, Startpunkte), `designer/` (App), `designer/aus-bild.ts` (Vorlage aus Bild).
+  Zeichnen, Animationen, Startpunkte), `designer/` (App), `designer/aus-bild.ts` und `designer/bild-ebenen.ts` (Vorlage aus Bild).
 
 ## Agenturen als Partner
 
