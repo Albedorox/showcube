@@ -492,6 +492,7 @@ function renderEig() {
   if (e.typ === 'text') teile.push(schriftEbene(e, 'schriftart', 'Schriftart'),
     h('div', { class: 'grid2' }, h('div', null, h('span', { class: 'label' }, 'Schrift'), h('div', { class: 'seg' }, (['titel', 'text'] as const).map(r => h('button', { 'aria-pressed': String((e.rolle || 'text') === r), onclick: () => setze('rolle', r) }, r === 'titel' ? 'Titel' : 'Text')))),
       num('gr', 'Schriftgröße', .5)),
+    e.hinterlegt ? null : h('div', { class: 'grid2' }, h('div', null, h('label', { for: 'eZeile' }, 'Zeilenabstand'), h('input', { id: 'eZeile', type: 'number', min: .8, max: 3, step: .05, value: e.zeilenabstand || 1.12, onchange: (ev: any) => setze('zeilenabstand', Math.round(Math.max(.8, Math.min(3, +ev.target.value || 1.12)) * 100) / 100) }))),
     h('div', { class: 'grid2' }, h('div', null, h('label', null, 'Stärke'), h('select', { onchange: (ev: any) => setze('gewicht', +ev.target.value) }, [[400, 'Normal'], [500, 'Mittel'], [600, 'Halbfett'], [700, 'Fett'], [800, 'Extrafett']].map(([w, l]) => h('option', { value: w, selected: (e.gewicht || (e.rolle === 'titel' ? 800 : 500)) === w }, l)))),
       h('div', null, h('span', { class: 'label' }, 'Ausrichtung'), h('div', { class: 'seg' }, (['left', 'center', 'right'] as const).map(a => h('button', { 'aria-pressed': String((e.ausr || 'left') === a), onclick: () => setze('ausr', a) }, a === 'left' ? 'links' : a === 'center' ? 'Mitte' : 'rechts'))))),
     h('div', { class: 'grid2' }, h('div', null, h('span', { class: 'label' }, 'Senkrecht'), h('div', { class: 'seg' }, (['oben', 'mitte', 'unten'] as const).map(a => h('button', { 'aria-pressed': String((e.vert || 'oben') === a), onclick: () => setze('vert', a) }, a)))),
@@ -510,7 +511,7 @@ function renderEig() {
   // Bild hochladen: Ist noch nichts eingestellt, zeigt es sich erst einmal ganz, nichts wird abgeschnitten.
   const bildLaden = async (ev: any) => {
     const f = ev.target.files[0]; if (!f) return; const data = await bildKlein(f, 1600); merke();
-    beideListen().forEach(l => { const x = l.find(y => y.id === e.id); if (x) { x.bild = data; if (!x.passt) x.passt = 'contain'; } });
+    beideListen().forEach(l => { const x = l.find(y => y.id === e.id); if (x) { x.bild = data; delete x.fokus; if (!x.passt) x.passt = 'contain'; } });
     save(); renderEig(); renderListe(); renderZeit();
   };
   if (e.typ === 'bild') teile.push(h('span', { class: 'btn sm voll' }, icon('upload'), e.bild ? 'Bild ersetzen' : 'Bild wählen', h('input', { type: 'file', accept: 'image/*', 'aria-label': 'Bild wählen', onchange: bildLaden })),
@@ -760,7 +761,7 @@ function ausBildOeffnen() {
       const rechts = laeuft ? h('div', { class: 'ab-platz', role: 'status' }, h('span', { class: 'ab-spinner', 'aria-hidden': 'true' }), svg && !stand?.pro ? 'Ebenen werden gelesen …' : 'Die KI liest das Bild. Das dauert meist 30 bis 90 Sekunden.')
         : r ? leinwand((x, w, hh, t) => { useMarke(M()); drawDesign(x, w, hh, daten(M()), opt.animieren ? t : 99, r.vorlage, {}, { platz: true }); }, 5)
         : h('div', { class: 'ab-platz' + (fehler ? ' mit-fehler' : '') }, fehler ? fehlerText() : svg ? 'SVG erkannt. Die Ebenen lassen sich direkt lesen.' : 'Noch nicht erkannt.', knoepfe);
-      if (r && !laeuft && rechts.tagName === 'CANVAS') { rechts.classList.add('ab-bild'); rechts.setAttribute('aria-label', 'Ergebnis: ' + zusammenfassung(r.vorlage)); rechts.style.aspectRatio = r.hoch ? '9 / 16' : '16 / 9'; }
+      if (r && !laeuft && rechts.tagName === 'CANVAS') { rechts.classList.add('ab-bild'); rechts.classList.toggle('hoch', r.hoch); rechts.setAttribute('aria-label', 'Ergebnis: ' + zusammenfassung(r.vorlage)); rechts.style.aspectRatio = r.hoch ? '9 / 16' : '16 / 9'; }
       inhalt = h('div', { class: 'ab-inhalt' },
         h('div', { class: 'ab-vergleich' },
           h('figure', null, h('figcaption', null, 'Original'), h('img', { class: 'ab-bild', src: quelleUrl, alt: 'Original: ' + q.name })),

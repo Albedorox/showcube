@@ -26,10 +26,12 @@ export interface El {
   rolle?: 'titel' | 'text'; gr?: number; gewicht?: number; ausr?: 'left' | 'center' | 'right'; vert?: 'oben' | 'mitte' | 'unten'; gross?: boolean;
   schriftart?: string;                              // feste Schrift (Name aus SCHRIFTEN) statt der Rolle, z. B. aus „Vorlage aus Bild“
   preisschrift?: string; preisfarbe?: Farbe; punkte?: boolean;   // Liste: eigene Schrift/Farbe für Preise, Punkte zwischen Name und Preis
+  zeilenabstand?: number;                           // Text: Abstand der Zeilen als Vielfaches der Schriftgröße (Standard 1,12)
   drehung?: number;                                 // Grad im Uhrzeigersinn, gedreht um die Mitte
   name?: string;                                    // was die Ebene zeigt („Steak mit Gemüse“), nur für die Anzeige im Designer
   farbe?: Farbe; fuell?: Farbe; form?: 'rechteck' | 'kreis'; ecken?: number; deck?: number;
   hinterlegt?: Farbe;                               // Text: Farbfläche hinter jeder Zeile (wie ein Textmarker), nur Rollen der Marke
+  fokus?: number;                                   // Bild „Füllen“: welcher Teil bleibt, wenn beschnitten wird (0 = links/oben, 50 = Mitte, 100 = rechts/unten)
   bild?: string; passt?: 'cover' | 'contain' | 'fill';   // fill = verzerrt auf die ganze Fläche (Rahmen, Linien)
   anim?: Anim; start?: number; dauer?: number;
   frei?: string;                                    // Beschriftung, wenn der Kunde dieses Element im Panel ausfüllen darf
@@ -67,6 +69,14 @@ export function listenZeilen(text: string): { name: string; preis: string; info:
     if (t.length === 1) { const m = /^(.*\S)\s+((?:ab\s+)?(?:[€$£]|CHF|EUR)?\s?\d+(?:[.,]\d{1,2})?(?:\s?(?:€|EUR|CHF|Fr\.?|[.,]-+))?)$/.exec(z); if (m && /[€$£]|CHF|EUR|Fr|[.,]\d{2}$/.test(m[2])) return { name: m[1], preis: m[2], info: '' }; }
     return { name: t[0], preis: t[1] || '', info: t.slice(2).join(' | ') };
   });
+}
+
+/** Einzug von Aufzählungen als Vielfaches der Schriftgröße. */
+export const EINZUG = .9;
+/** Zeilen eines Textes. Nach einem Aufzählungspunkt („• …“) stehen auch die Folgezeilen eingerückt, bis zur nächsten Leerzeile. */
+export function punktZeilen(text: string): { text: string; punkt?: string; ein: boolean }[] {
+  let ein = false;
+  return text.split('\n').map(z => { const m = /^\s*([•●▪◦‣✓✔])\s*(.*)$/.exec(z); if (m) ein = true; else if (!z.trim()) ein = false; return m ? { text: m[2], punkt: m[1], ein } : { text: z, ein }; });
 }
 
 const clamp = (v: number) => Math.max(0, Math.min(1, v));
@@ -108,7 +118,8 @@ export function drawDesign(ctx: CanvasRenderingContext2D, w: number, h: number, 
         if (a === 'kenburns') s *= 1 + .08 * clamp((t - st) / 12);
         if (el.passt === 'fill') ctx.drawImage(img, x, y, bw, bh);
         else { const dx = el.typ === 'logo' ? (el.ausr === 'left' ? x : el.ausr === 'right' ? x + bw - iw * s : cx - iw * s / 2) : cx - iw * s / 2;
-        ctx.drawImage(img, dx, cy - ih * s / 2, iw * s, ih * s); }
+        const f = el.typ === 'bild' && !val && el.fokus != null && el.passt !== 'contain' ? el.fokus / 100 : .5;   // gilt nur fürs Bild der Vorlage, nicht für das des Kunden
+        ctx.drawImage(img, dx + (bw - iw * s) * (f - .5), cy - ih * s / 2 + (bh - ih * s) * (f - .5), iw * s, ih * s); }
       } else if (el.typ === 'logo') {
         font(ctx, 800, Math.min(bh * .5, u * 6), DISP); ctx.fillStyle = farbe(el.farbe || 'tinte', d); ctx.textBaseline = 'middle'; ctx.textAlign = el.ausr || 'center';
         ctx.fillText(d.name || 'Logo', el.ausr === 'left' ? x : el.ausr === 'right' ? x + bw : cx, cy);
@@ -140,23 +151,24 @@ export function drawDesign(ctx: CanvasRenderingContext2D, w: number, h: number, 
       const fam = familie(el.schriftart, el.rolle), wt = el.gewicht || (el.rolle === 'titel' ? 800 : 500);
       // Hinterlegter Text: jede Zeile bekommt eine Farbfläche, so breit wie die Zeile plus etwas Rand.
       // Die Zeilen liegen dann dichter beieinander, die Flächen schließen ohne Lücke aneinander an.
-      const hl = el.hinterlegt ? farbe(el.hinterlegt, d) : null, zh = hl ? 1.3 : 1.12, rand = (s: number) => hl ? s * .3 : 0;
-      let size = (el.gr || 6) * u, lines: string[] = [];
+      const hl = el.hinterlegt ? farbe(el.hinterlegt, d) : null, zh = hl ? 1.3 : el.zeilenabstand || 1.12, rand = (s: number) => hl ? s * .3 : 0;
+      let size = (el.gr || 6) * u, lines: { text: string; punkt?: string; ein: boolean }[] = [];
+      const absatz = !el.ausr || el.ausr === 'left' ? punktZeilen(txt) : txt.split('\n').map(text => ({ text, ein: false }));
       // Zu langer Text wird kleiner, nie abgeschnitten: das hält auch, wenn der Kunde viel einträgt.
-      for (let i = 0; i < 40; i++) { font(ctx, wt, size, fam); const bb = bw - 2 * rand(size); lines = txt.split('\n').flatMap(l => wrap(ctx, l, bb)); const widest = Math.max(0, ...lines.map(l => ctx.measureText(l).width)); if ((lines.length * size * zh <= bh && widest <= bb) || size < u * 1.5) break; size *= .93; }
+      for (let i = 0; i < 40; i++) { font(ctx, wt, size, fam); const bb = bw - 2 * rand(size); const ez = (l: { ein: boolean }) => l.ein ? size * EINZUG : 0; lines = absatz.flatMap(a => (wrap(ctx, a.text, bb - ez(a)) as string[]).map((text, j) => ({ ...a, text, punkt: j ? undefined : (a as any).punkt }))); const widest = Math.max(0, ...lines.map(l => ctx.measureText(l.text).width + ez(l))); if ((lines.length * size * zh <= bh && widest <= bb) || size < u * 1.5) break; size *= .93; }
       const lh = size * zh, total = lines.length * lh, top = el.vert === 'mitte' ? cy - total / 2 : el.vert === 'unten' ? y + bh - total : y, pad = rand(size);
       const tx = el.ausr === 'center' ? cx : el.ausr === 'right' ? x + bw - pad : x + pad;
       if (hl) {
         ctx.fillStyle = hl;
         lines.forEach((l, i) => {
-          if (!l.trim()) return;
-          const lw = ctx.measureText(l).width, lx = el.ausr === 'center' ? tx - lw / 2 : el.ausr === 'right' ? tx - lw : tx;
+          if (!l.text.trim()) return;
+          const lw = ctx.measureText(l.text).width + (l.ein ? size * EINZUG : 0), lx = el.ausr === 'center' ? tx - lw / 2 : el.ausr === 'right' ? tx - lw : tx;
           const x0 = Math.round(lx - pad), y0 = Math.round(top + i * lh);
           ctx.fillRect(x0, y0, Math.round(lx + lw + pad) - x0, Math.round(top + (i + 1) * lh) - y0);
         });
       }
       ctx.fillStyle = farbe(el.farbe, d); ctx.textBaseline = 'alphabetic'; ctx.textAlign = el.ausr || 'left';
-      lines.forEach((l, i) => ctx.fillText(l, tx, top + i * lh + (hl ? size * 1.01 : size * .9)));
+      lines.forEach((l, i) => { const gy = top + i * lh + (hl ? size * 1.01 : size * .9 + (zh - 1.12) * size / 2); if (l.punkt) ctx.fillText(l.punkt, tx, gy); ctx.fillText(l.text, tx + (l.ein ? size * EINZUG : 0), gy); });
     }
     ctx.restore();
   }

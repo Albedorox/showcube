@@ -1,6 +1,6 @@
 // Vorlagen-Designer (release/designer.html): Marke und eigene animierte Vorlagen.
 import { test, expect, nurLinux, erwarteAufLeinwand, slideshowOeffnen, uhrAnhalten, uhrVor, JETZT } from './hilfen';
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import tafelAntwort from './dateien/ki-antwort-tafel.json' with { type: 'json' };
 import { SCHRIFT_HILFE, SCHEMA, umrechnen } from '../supabase/functions/vorlage-aus-bild/anleitung';
 
@@ -508,6 +508,11 @@ test.describe('Vorlagen-Designer: Vorlage aus Bild', () => {
     await expect(dlg.locator('.ab-ergebnis')).toContainText('2 Listen');
     return dlg;
   };
+  // Im Test gezeichnetes Bild (Base64) als Datei wählen.
+  const dateiWaehlen = (dlg: Locator, name: string, b64: string) => dlg.getByLabel('Bild oder SVG wählen').evaluate((feld: HTMLInputElement, [name, b64]) => {
+    const d = new DataTransfer(); d.items.add(new File([Uint8Array.from(atob(b64), c => c.charCodeAt(0))], name, { type: 'image/jpeg' }));
+    feld.files = d.files; feld.dispatchEvent(new Event('change', { bubbles: true }));
+  }, [name, b64]);
   // Hellster Wert und mittlere Deckkraft in Ausschnitten eines Bildes (Prozent: x, y, Breite, Höhe).
   const messen = (page: Page, bild: string, felder: number[][]) => page.evaluate(async ([bild, felder]) => {
     const i = new Image(); i.src = bild as string; await i.decode();
@@ -593,10 +598,7 @@ test.describe('Vorlagen-Designer: Vorlage aus Bild', () => {
     const erkennung = umrechnen({ kontext: { branche: 'Gastronomie', art: 'Plakat', stil: 'Foto', aufbau: '' }, name: 'Aktion', hinweis: '', hintergrund_art: 'foto', hintergrund: '#14181a', verlauf: '', farben: {},
       elemente: [{ art: 'text', links: 95, oben: 190, rechts: 95 + breite, unten: 360, text: 'AKTION', beispiel: '', schriftart: 'Figtree', rolle: 'titel', zeilenhoehe: 150, gewicht: 700, ausrichtung: 'left', vertikal: 'mitte', grossbuchstaben: true, drehung: 0, farbe: '#ffffff', hinterlegt: '', feld: '' }] }, 1600, 900);
     await page.route(FUNKTION, r => r.request().method() === 'OPTIONS' ? r.fulfill({ status: 204, headers: CORS }) : r.fulfill({ json: { erkennung, rest: 49 }, headers: CORS }));
-    await dlg.getByLabel('Bild oder SVG wählen').evaluate((feld: HTMLInputElement, b64) => {
-      const d = new DataTransfer(); d.items.add(new File([Uint8Array.from(atob(b64), c => c.charCodeAt(0))], 'aktion.jpg', { type: 'image/jpeg' }));
-      feld.files = d.files; feld.dispatchEvent(new Event('change', { bubbles: true }));
-    }, bild);
+    await dateiWaehlen(dlg, 'aktion.jpg', bild);
     await dlg.getByRole('button', { name: /^Mit KI erkennen/ }).click();
     await expect(dlg.locator('.ab-hinweis')).toHaveCount(0);
     await dlg.getByRole('button', { name: 'Als Vorlage übernehmen' }).click();
@@ -604,6 +606,98 @@ test.describe('Vorlagen-Designer: Vorlage aus Bild', () => {
     expect(v.quer.map((e: any) => e.name || e.text)).toEqual(['Hintergrund', 'AKTION']);
     const [wand, schirm] = await messen(page, v.quer[0].bild, [[4, 18, 14, 24], [20, 18, 50, 24]]);
     expect(wand.hell, 'kein weißer Rest auf der hellen Wand').toBeLessThan(205); expect(schirm.hell, 'kein weißer Rest auf dem Bildschirm').toBeLessThan(205);
+  });
+
+  // Maklerplakat im Hochformat (hier gezeichnet): randloses Foto, blauer Balken, Aufzählung, QR-Code mit Rahmen, Plakatklemme, weißer Fuß.
+  const maklerErkennen = async (page: Page) => {
+    await angemeldet(page, { pro: true, grenze: 50, genutzt: 0 });
+    const dlg = await ausBildDialog(page);
+    const bild = await page.evaluate(() => {
+      const c = document.createElement('canvas'); c.width = 1000; c.height = 1400; const x = c.getContext('2d');
+      const r = (f: string, a: number, b: number, w: number, h: number) => { x.fillStyle = f; x.fillRect(a, b, w, h); };
+      r('#ffffff', 0, 0, 1000, 1400);
+      const g = x.createLinearGradient(0, 0, 0, 800); g.addColorStop(0, '#dfe6f2'); g.addColorStop(1, '#a9c3e6'); x.fillStyle = g; x.fillRect(0, 0, 1000, 1130);
+      for (let i = 0; i < 900; i++) r(['#5d7a45', '#6f8f52', '#88a066'][i % 3], (i * 137) % 1000, 800 + (i * 71) % 330, 46, 22);   // Wiese
+      r('#1c1c1c', 60, 0, 60, 26);                                   // Klemme
+      r('#009ee3', 0, 64, 700, 180); r('#0098ba', 0, 1130, 1000, 36);
+      x.textBaseline = 'top'; x.fillStyle = '#ffffff'; x.font = '400 54px sans-serif'; x.fillText('VERKAUF OHNE', 96, 90); x.fillText('RISIKO!', 96, 160);
+      x.fillStyle = '#33353a'; x.font = '400 26px sans-serif'; ['Objektaufnahme', 'Marketing im Internet auf', 'unserer Website', 'Datenrecherche'].forEach((t, i) => { if (i !== 2) x.fillText('•', 96, 330 + i * 42); x.fillText(t, 118, 330 + i * 42); });
+      r('#009ee3', 760, 960, 130, 130); r('#ffffff', 774, 974, 102, 102); for (let i = 0; i < 49; i++) if (i * 5 % 3) r('#000000', 783 + (i % 7) * 12, 983 + Math.floor(i / 7) * 12, 12, 12);
+      x.fillStyle = '#33353a'; x.font = '400 14px sans-serif'; x.fillText('Mitglied im Verband', 96, 1260); r('#2a2d5c', 300, 1230, 90, 90);
+      return c.toDataURL('image/jpeg', .93).split(',')[1];
+    });
+    const T = (l: number, o: number, r: number, u: number, text: string, zeilenhoehe: number, x = {}) => ({ art: 'text', links: l, oben: o, rechts: r, unten: u, text, beispiel: '', schriftart: 'Figtree', rolle: 'text', zeilenhoehe, gewicht: 400, ausrichtung: 'left', vertikal: 'oben', grossbuchstaben: false, drehung: 0, farbe: '#33353a', hinterlegt: '', feld: '', ...x });
+    const F = (l: number, o: number, r: number, u: number, fuellung: string) => ({ art: 'flaeche', links: l, oben: o, rechts: r, unten: u, fuellung, ecken: 0, deckkraft: 1 });
+    const erkennung = umrechnen({ kontext: { branche: 'Immobilien', art: 'Leistungsplakat', stil: 'klar', aufbau: '' }, name: 'Makler', hinweis: '', hintergrund_art: 'farbe', hintergrund: '#ffffff', verlauf: '', farben: {}, elemente: [
+      { art: 'bild', links: 0, oben: 0, rechts: 1000, unten: 1128, beschreibung: 'Haus', freistellen: false, ecken: 0, feld: 'Objektfoto' },
+      { art: 'entfernen', links: 57, oben: 0, rechts: 124, unten: 30, beschreibung: 'Plakatklemme' },
+      F(0, 61, 703, 247, '#009ee3'), T(93, 86, 500, 216, 'VERKAUF OHNE\nRISIKO!', 54, { rolle: 'titel', farbe: '#ffffff', grossbuchstaben: true }),
+      T(92, 327, 420, 488, '• Objektaufnahme\n• Marketing im Internet auf\nunserer Website\n• Datenrecherche', 30, { feld: 'Leistungen' }),
+      F(757, 958, 893, 1093, '#009ee3'), { art: 'qr', links: 776, oben: 972, rechts: 878, unten: 1078, text: '', farbe: '#000000', fuellung: '#ffffff', feld: 'QR-Link' },
+      F(0, 1128, 1000, 1168, '#0098ba'), T(94, 1258, 232, 1278, 'Mitglied im Verband', 16, { schriftart: 'Lora' }),
+      { art: 'bild', links: 297, oben: 1228, rechts: 393, unten: 1322, beschreibung: 'Logo Verband', freistellen: true, ecken: 0, feld: '' },
+    ] }, 1000, 1400);
+    await page.route(FUNKTION, r => r.request().method() === 'OPTIONS' ? r.fulfill({ status: 204, headers: CORS }) : r.fulfill({ json: { erkennung, rest: 49 }, headers: CORS }));
+    await dateiWaehlen(dlg, 'makler.jpg', bild);
+    await dlg.getByRole('button', { name: /^Mit KI erkennen/ }).click();
+    await expect(dlg.locator('.ab-kontext')).toContainText('Immobilien');
+    return dlg;
+  };
+
+  test('Plakat im Hochformat: Foto randlos, Überschrift im Balken, Aufzählung, QR-Code und Klemme nicht mehr im Foto', async ({ page }) => {
+    const dlg = await maklerErkennen(page);
+    // Die Vorschau zeigt die Folie unverzerrt in 9:16, auch im schmalen Fenster auf dem Handy.
+    const gross = page.viewportSize();
+    for (const g of [gross, { width: 390, height: 800 }]) {
+      await page.setViewportSize(g);
+      await expect.poll(() => dlg.locator('canvas.ab-bild').evaluate(c => { const r = c.getBoundingClientRect(); return Math.round(r.width / r.height * 100) / 100; })).toBeCloseTo(9 / 16, 1);
+    }
+    await page.setViewportSize(gross);
+    await dlg.getByRole('button', { name: 'Als Vorlage übernehmen' }).click();
+    const v = await letzteVorlage(page, 'Makler'), el = (l: any[], f: (e: any) => boolean) => l.find(f), drin = (a: any, b: any) => a.x >= b.x - .5 && a.y >= b.y - .5 && a.x + a.w <= b.x + b.w + .5 && a.y + a.h <= b.y + b.h + .5;
+    // Hochkant füllt das Foto die ganze Breite, statt als schmaler Block in der Mitte zu stehen. Es wird beschnitten, nicht verzerrt.
+    const foto = el(v.hoch, e => e.name === 'Haus'), titel = el(v.hoch, e => /^VERKAUF/.test(e.text)), balken = el(v.hoch, e => e.typ === 'form' && e.y < 20);
+    expect(foto).toMatchObject({ passt: 'cover', frei: 'Objektfoto', x: 0, w: 100 }); expect(foto.y).toBe(0);
+    expect(drin(titel, balken), 'Überschrift steht ganz im blauen Balken').toBe(true);
+    const qr = el(v.hoch, e => e.typ === 'qr'), rahmen = el(v.hoch, e => e.typ === 'form' && e.x > 50 && e.w < 30);
+    expect(drin(qr, rahmen), 'QR-Code sitzt auf seinem Rahmen').toBe(true);
+    expect(rahmen.w * 9 / (rahmen.h * 16), 'der Rahmen bleibt quadratisch').toBeCloseTo(1, 1);
+    // Aufzählung: Zeilenabstand wie im Original (42 px bei 26 px Schrift), Punkte bleiben im Text.
+    const liste = el(v.hoch, e => /Objektaufnahme/.test(e.text));
+    expect(liste.text).toBe('• Objektaufnahme\n• Marketing im Internet auf\nunserer Website\n• Datenrecherche');
+    expect(liste.zeilenabstand).toBeGreaterThan(1.4); expect(liste.zeilenabstand).toBeLessThan(1.9);
+    // Winzige Schrift, die die KI falsch einordnet, bekommt die Hauptschrift.
+    expect(el(v.hoch, e => e.text === 'Mitglied im Verband').schriftart).toBe('Figtree');
+    // Die Klemme ist keine Ebene, und im Foto sind Klemme, Balken, Schrift und QR-Rahmen weg.
+    expect(v.hoch.some((e: any) => /klemme/i.test(e.name || ''))).toBe(false);
+    const reste = await page.evaluate(async b => {
+      const i = new Image(); i.src = b; await i.decode(); const c = document.createElement('canvas'); c.width = i.width; c.height = i.height; const x = c.getContext('2d'); x.drawImage(i, 0, 0);
+      const d = x.getImageData(0, 0, c.width, c.height).data; let blau = 0, dunkel = 0;
+      for (let k = 0; k < d.length; k += 4) { if (d[k] < 60 && d[k + 2] > 170) blau++; if (d[k] + d[k + 1] + d[k + 2] < 180) dunkel++; }
+      return { blau, dunkel };
+    }, foto.bild);
+    expect(reste.blau, 'kein Blau von Balken und QR-Rahmen').toBe(0); expect(reste.dunkel, 'keine Klemme, keine Schrift, kein QR-Code').toBe(0);
+    // Die Quer-Fassung zeigt dasselbe Plakat im Ganzen in der Mitte, mit denselben Ebenen.
+    expect(v.quer.map((e: any) => e.id)).toEqual(v.hoch.map((e: any) => e.id));
+    const fq = el(v.quer, e => e.name === 'Haus'); expect(Math.abs(fq.x + fq.w / 2 - 50)).toBeLessThan(1);
+    expect(fq.w * 16 / (fq.h * 9), 'Foto behält sein Seitenverhältnis').toBeCloseTo(1000 / 1130, 1);
+    expect(drin(el(v.quer, e => /^VERKAUF/.test(e.text)), el(v.quer, e => e.typ === 'form' && e.y < 20))).toBe(true);
+  });
+
+  test('Zeilenabstand: im Designer einstellbar, Folgezeilen einer Aufzählung stehen eingerückt', async ({ page }) => {
+    await vorlagen(page);
+    await page.locator('.werkzeuge').getByRole('button', { name: 'Text', exact: true }).click();
+    await page.locator('#eText').fill('• Erster Punkt\nFolgezeile\n• Zweiter Punkt');
+    await page.getByLabel('Höhe in %').fill('60'); await page.getByLabel('Höhe in %').press('Tab');   // genug Platz, sonst wird die Schrift kleiner
+    const lagen = () => page.evaluate(() => {
+      const P = CanvasRenderingContext2D.prototype as any, alt = P.fillText, l: any[] = [];
+      return new Promise<any[]>(ok => { P.fillText = function (t: string, x: number, y: number) { if (/Punkt|Folge/.test(t) && !l.some(z => z.t === t)) l.push({ t, x, y }); return alt.apply(this, arguments); }; setTimeout(() => { P.fillText = alt; ok(l); }, 400); });
+    });
+    await expect(page.getByLabel('Zeilenabstand')).toHaveValue('1.12');
+    await expect.poll(async () => (await lagen()).length).toBe(3);
+    const a = await lagen(); expect(a[1].x, 'Folgezeile steht unter dem Text, nicht unter dem Punkt').toBeCloseTo(a[0].x, 0);
+    await page.getByLabel('Zeilenabstand').fill('1.6'); await page.getByLabel('Zeilenabstand').press('Tab');
+    await expect.poll(async () => { const b = await lagen(); return (b[1].y - b[0].y) / (a[1].y - a[0].y); }).toBeGreaterThan(1.2);
   });
 
   test('Dauert die KI zu lange, steht das im Ergebnisfeld', async ({ page }) => {
@@ -625,6 +719,7 @@ test.describe('Vorlagen-Designer: Vorlage aus Bild', () => {
     const a = umrechnen({ kontext: { branche: 'Immobilien', art: 'Objektangebot', stil: 'hell', aufbau: 'intern' }, name: 'A', hinweis: '', hintergrund_art: 'farbe', hintergrund: '#ffffff', verlauf: '#000000', farben: {},
       elemente: [{ art: 'text', links: 1100, oben: 50, rechts: 100, unten: 150, text: 'Zu\\nverkaufen', beispiel: '', rolle: 'titel', zeilenhoehe: 50, drehung: 0, hinterlegt: '', feld: 'Titel' }] }, 1000, 500);
     expect(a).toMatchObject({ kontext: { branche: 'Immobilien', art: 'Objektangebot', stil: 'hell' }, hinweis: null, verlauf: null });
+    expect(JSON.stringify((SCHEMA as any).properties.elemente), 'Klemmen und Klebeband kann die KI als „entfernen“ melden').toContain('entfernen');
     expect(a.elemente[0]).toMatchObject({ x: 10, y: 10, w: 90, h: 20, zeilenhoehe: 10, schrift: 'titel', text: 'Zu\nverkaufen', feld: 'Titel', beispiel: null, hinterlegt: null });
   });
 });

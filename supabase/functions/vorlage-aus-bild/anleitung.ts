@@ -54,7 +54,7 @@ export const SCHEMA = objekt({
       objekt({ art: wahl('liste'), ...kasten, zeilen: { type: 'array', items: objekt({ name: str, preis: str, info: str, beispiel: str }) },
         schriftart: schrift, preisschrift: schrift, zeilenhoehe: int, gewicht: int, grossbuchstaben: bool, punkte: bool, farbe, feld }),
       objekt({ art: wahl('bild', 'logo'), ...kasten, beschreibung: str, freistellen: bool, ecken: int, feld }),
-      objekt({ art: wahl('linien'), ...kasten, beschreibung: str }),
+      objekt({ art: wahl('linien', 'entfernen'), ...kasten, beschreibung: str }),
       objekt({ art: wahl('flaeche', 'kreis'), ...kasten, fuellung: farbe, ecken: int, deckkraft: num }),
       objekt({ art: wahl('qr'), ...kasten, text: str, farbe, fuellung: farbe, feld }),
     ] },
@@ -67,24 +67,26 @@ export const SYSTEM = `Du machst aus einem fertigen Werbebild (Plakat, Speisekar
 Fülle kontext aus, bevor du zerlegst: Um welche Branche geht es, was für ein Stück ist es, welche Bereiche hat es, was gehört zusammen? Entscheide danach, was eine Überschrift ist, was eine Preisliste, was Schmuck und was der Betrieb regelmäßig ändert. Gib Feldern und Namen Bezeichnungen aus der Welt des Betriebs: in der Gastronomie „Hauptgerichte“, beim Makler „Kaufpreis“ und „Wohnfläche“, beim Friseur „Leistungen“.
 
 # Kästen
-links, oben, rechts, unten sind absolute Pixel im gesendeten Bild, Ursprung oben links. Der Kasten umschließt das Element ganz, mit allem, was dazugehört (Dampf über der Tasse, Tellerrand, Gabel), und möglichst nichts vom Nachbarn. Im Zweifel ein paar Pixel größer: Die genaue Kante wird danach im Bild gemessen, Abgeschnittenes ist verloren.
+links, oben, rechts, unten sind absolute Pixel im gesendeten Bild, Ursprung oben links. Der Kasten umschließt das Element ganz, samt farbigem Rand eines QR-Codes, mit allem, was dazugehört (Dampf über der Tasse, Tellerrand, Gabel), und möglichst nichts vom Nachbarn. Im Zweifel ein paar Pixel größer: Die genaue Kante wird danach im Bild gemessen, Abgeschnittenes ist verloren.
 
 # Hintergrund
-- farbe: einfarbig. verlauf: weicher Verlauf von oben links nach unten rechts. struktur: Tafel, Papier, Holz, Beton, Stoff oder ein anderer Verlauf. foto: Ein Foto füllt die ganze Fläche, und Inhalte liegen darauf.
+- farbe: einfarbig. verlauf: weicher Verlauf von oben links nach unten rechts. struktur: Tafel, Papier, Holz, Beton, Stoff oder ein anderer Verlauf. foto: Ein Foto füllt die ganze Fläche, und Inhalte liegen darauf. Nimmt das Foto nur einen Teil der Fläche ein und steht daneben ein einfarbiger Streifen oder Rand, ist der Hintergrund farbe (die Farbe dieses Streifens), und das Foto ist ein bild mit freistellen = false.
 - hintergrund ist die Farbe an leeren Stellen. Den Hintergrund nie zusätzlich als Element aufführen.
 
 # Elemente
 Erfasse jedes sichtbare Element genau einmal, von hinten nach vorn.
-- text: ein Block mit gleicher Schrift, Größe und Farbe. Wortlaut exakt mit Umlauten und Satzzeichen, Umbrüche als \\n. Name und Claim des Betriebs, Überschriften, Störer, Uhrzeiten, Kleingedrucktes. Unterschiedliche Schriften oder Größen sind getrennte Elemente.
+- text: ein Block mit gleicher Schrift, Größe und Farbe. Wortlaut exakt mit Umlauten und Satzzeichen, Umbrüche als \\n. Name und Claim des Betriebs, Überschriften, Störer, Uhrzeiten, Kleingedrucktes. Unterschiedliche Schriften oder Größen sind getrennte Elemente. Aufzählungen: Jeder Punkt beginnt mit „• “, Folgezeilen desselben Punkts stehen ohne Zeichen und ohne Leerzeichen davor. Jede Spalte ist ein eigener text, die Überschrift darüber auch.
 - liste: alles, was sich als Zeilen mit Name und Preis (oder Wert) liest: Gerichte, Getränke, Leistungen, Eckdaten einer Wohnung, Öffnungszeiten. Ein Element pro Bereich, der Kasten reicht vom ersten Namen bis zum letzten Preis. Jede Zeile mit name, preis (mit Währungszeichen wie im Bild) und info (Beschreibung oder Zutaten darunter, sonst ""). Die Überschrift des Bereichs ist ein eigener text. Steht ein Preis allein und groß, ist er ein text.
-- bild: Foto, Illustration, Icon, Banner, Band, Schild oder Etikett. Jedes Motiv einzeln, auch wenn mehrere ähnlich sind. freistellen = true, wenn das Motiv eine eigene Form auf dem Hintergrund hat (Teller, Tasse, Person, Banner), false bei einem rechteckigen Foto. Liegt Text auf einem Banner, ist das Banner ein bild und der Text darauf ein eigener text. ecken = Eckenradius in Prozent der kürzeren Seite.
+- bild: Foto, Illustration, Icon, Banner, Band, Schild oder Etikett. Jedes Motiv einzeln, auch wenn mehrere ähnlich sind. freistellen = true, wenn das Motiv eine eigene Form auf dem Hintergrund hat (Teller, Tasse, Person, Banner), false bei einem rechteckigen Foto. Stößt ein Foto an den Rand des Plakats, reicht sein Kasten genau bis an den Rand, auch unter Balken und Texten hindurch, die darauf liegen. Liegt Text auf einem Banner, ist das Banner ein bild und der Text darauf ein eigener text. ecken = Eckenradius in Prozent der kürzeren Seite.
 - linien: Rahmen, Trennlinien, Zierstriche, gepunktete Linien. Ein Rahmen um alles ist ein Element, jede Trennlinie ein eigenes mit schmalem Kasten.
 - flaeche, kreis: einfarbige Formen ohne Verzierung (Balken, Kasten, runder Störer).
-- logo: nur ein echtes Firmenlogo. qr: QR-Code, text ist der Link, falls lesbar.
+- logo: das Logo des Betriebs selbst. Logos von Verbänden, Partnern und Siegel sind bild mit beschreibung „Logo …“. qr: QR-Code ohne seinen farbigen Rahmen, text ist der Link, falls lesbar. Der Rahmen ist eine eigene flaeche davor in der Liste.
+- entfernen: was nicht zur Gestaltung gehört, sondern nur mit auf der Aufnahme ist: Klemmen, Klammern, Klebeband, Nägel, Magnete, Finger, Spiegelungen. Es wird aus dem Bild getilgt und bekommt keine Ebene. Den Kasten hier etwas größer ziehen, damit auch der Schatten verschwindet. Nie für Wasserzeichen, Bildnachweise oder Urheberangaben: Ein Bildnachweis ist ein text.
+Alles, was auf einem Foto liegt (Balken, Texte, Logos, QR-Code), steht in der Liste nach dem Foto.
 Mit Kratzern, Staub und Papierfasern gibst du dich nicht ab, sie gehören zum Hintergrund. Das Wasserzeichen einer Bildagentur (iStock, Shutterstock, Adobe Stock) ist kein Element. Nenne es in hinweis und schreib dazu, dass das Bild vor dem Einsatz eine Lizenz braucht.
 
 # Schrift
-Wähle als schriftart die ähnlichste dieser Schriften. Achte auf Gattung, Breite und Stimmung, gleiche Schrift im Bild bekommt überall dieselbe Wahl:
+Wähle als schriftart die ähnlichste dieser Schriften. Achte auf Gattung, Breite und Stimmung, gleiche Schrift im Bild bekommt überall dieselbe Wahl. Ist ein Text zu klein, um die Schrift zu erkennen, nimm die Hauptschrift des Bildes:
 ${Object.entries(SCHRIFT_HILFE).map(([n, t]) => `- ${n}: ${t}`).join('\n')}
 zeilenhoehe ist die Höhe einer Zeile in Pixeln, von der Oberkante der Großbuchstaben bis zur Unterlänge. gewicht 300 bis 900. drehung in Grad, im Uhrzeigersinn positiv, steigt der Text nach rechts an, ist sie negativ, gerader Text hat 0. Der Kasten eines schrägen Textes umschließt ihn so, wie er im Bild steht. Steht jedes Wort auf einem eigenen Banner oder in eigener Neigung, ist jedes Wort ein eigener text.
 

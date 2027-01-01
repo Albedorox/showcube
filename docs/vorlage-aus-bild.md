@@ -38,8 +38,8 @@ Darum: SVG ohne KI für alle, Bilder mit KI im Pro-Plan.
    - **Texte und Formen aus ausgeschnittenen Bildern entfernen**: Liegt ein Text auf einem Foto oder Banner, werden dort
      die Buchstaben entfernt und aus der Umgebung aufgefüllt, weil der Text als eigene Ebene wiederkommt.
    Die Optionen wirken sofort, ohne neue Analyse.
-5. **„Als Vorlage übernehmen“**: Die Vorlage steht in der Liste, alle Ebenen in der Zeitleiste. Hochkant-Bilder werden
-   gleich als Hochkant-Fassung angelegt.
+5. **„Als Vorlage übernehmen“**: Die Vorlage steht in der Liste, alle Ebenen in der Zeitleiste. Ein Plakat im Hochformat
+   bekommt gleich beide Fassungen: hochkant füllt es den Bildschirm, quer steht es im Ganzen in der Mitte.
 
 Angemeldet wird mit dem ShowCube-Konto aus dem Panel: Wer im selben Browser im Panel angemeldet ist, ist es auch im
 Designer. Ohne Anmeldung zeigt das Fenster einen Link zum Panel, ohne Pro einen Hinweis auf den Pro-Plan. SVG geht immer.
@@ -71,13 +71,18 @@ die genauen Kanten sucht danach der Browser im Bild. Das kostet keine weitere An
     Feldnamen („Hauptgerichte“, „Kaufpreis“), Beispieltexte und die Frage, was eine Preisliste ist.
   - Lage in **Pixeln** des gesendeten Bildes, das misst das Modell genauer als Prozent. `umrechnen()` macht Prozent daraus.
   - Arten: Text, Preisliste, Bild (mit „freistellen“), Linien und Rahmen, Fläche, Kreis, Logo, QR-Code. Jede Art hat nur
-    ihre eigenen Felder.
+    ihre eigenen Felder. Dazu kommt **entfernen** für alles, was nur mit auf der Aufnahme ist (Plakatklemmen, Klebeband,
+    Nägel): Es wird keine Ebene und verschwindet aus dem Foto. Wasserzeichen und Bildnachweise gehören nie dazu.
   - Die Schriften stehen mit kurzer Beschreibung in `SCHRIFT_HILFE`. Ein Test prüft, dass die Liste zu `shared/marke.ts` passt.
 - **Datenbank:** Migration `20261121160000_ki_vorlage.sql`. Tabelle `abos` (Stufe `cloud` oder `pro` pro Betrieb,
   Kontingent `ki_grenze`, Standard 50 im Monat), Tabelle `ki_analysen` (wer, wann, Modell, Tokens). Betriebe können ihre
   Stufe nur lesen, nie selbst setzen. Admins dürfen immer und ohne Grenze. Schlägt eine Analyse fehl, zählt sie nicht.
 - **Designer:** `designer/aus-bild.ts` (SVG lesen, KI aufrufen, Ergebnis in eine Vorlage übersetzen) und das Fenster
   in `designer/main.ts`. Die Schriftgröße wird so gewählt, dass der Text in der neuen Schrift so breit läuft wie im Original.
+- **Anderes Seitenverhältnis:** Ein Plakat (etwa A-Format) ist breiter als ein hochkant gestellter Bildschirm. Den Unterschied
+  gleichen die Lücken und randlose Fotos aus: Texte, Logos und Motive behalten Form und Abstand, ein Foto am Rand wird etwas
+  beschnitten statt verkleinert, und Überschriften bleiben in ihrem Balken. Ist das Bild so voll, dass dafür kein Platz ist
+  (Speisekarte), wird gleichmäßig verteilt. Den Zeilenabstand übernimmt der Text aus dem Original.
 - **Bildanalyse im Browser:** `designer/bild-ebenen.ts`, ohne KI, dauert etwa eine Sekunde:
   1. Farbe des Hintergrunds an jeder Stelle schätzen (auch mit Verlauf und dunklen Rändern).
   2. Zusammenhängende Teile finden, die sich davon abheben, und dem passenden Element zuordnen. Daraus kommen die echten
@@ -85,6 +90,8 @@ die genauen Kanten sucht danach der Browser im Bild. Das kostet keine weitere An
   3. Motive freistellen: Was außen Hintergrund ist, wird durchsichtig, was das Motiv einschließt, bleibt deckend.
   4. Leeren Hintergrund bauen: bei Tafel, Papier oder Holz mit derselben Struktur, bei einem Foto mit aufgefüllten Stellen,
      bei einer Farbe oder einem Verlauf reicht die Einstellung der Folie.
+  5. Fotos säubern: Balken, Texte, QR-Codes, Logos und Klemmen, die auf einem Foto liegen, werden daraus entfernt. Kleine
+     Stellen werden weich aufgefüllt, große mit passenden Stücken aus der Umgebung.
 
 ## Einrichten (einmalig, etwa 5 Minuten)
 
@@ -140,10 +147,11 @@ weniger, weil kaum jemand das Kontingent ausschöpft.
   hat, lädt sie in der Marke als eigene Datei hoch und wählt „Schriften der Marke“.
 - Freistellen geht auf einfarbigem Grund, Verlauf, Tafel, Papier oder Holz. Liegt ein Motiv auf einem Foto, bleibt es
   rechteckig im Hintergrund oder wird rechteckig ausgeschnitten. Dafür bräuchte es einen eigenen Dienst zum Freistellen.
-- Große Texte und Formen auf einem Foto hinterlassen im leeren Hintergrund weiche Flecken. Meist liegt dort wieder der neue
-  Text. Saubere Retusche bräuchte eine Bild-KI.
+- Wo Texte und Formen auf einem Foto lagen, ist das Foto nachgebaut. Auf Himmel, Wand oder Wiese sieht man das kaum, auf
+  feinen Kanten (Dachfirst, Fenster) bleiben kleine Unsauberkeiten. Meist liegt dort wieder der neue Text. Saubere Retusche
+  bräuchte eine Bild-KI.
 - Wasserzeichen von Bildagenturen werden erkannt und gemeldet, aber nicht entfernt: Das Bild braucht dann eine Lizenz.
 - Logos: Hat die Marke ein Logo, wird das erkannte Logo zur Logo-Ebene (zeigt das Markenlogo), sonst wird es ausgeschnitten.
 - PDF fehlt noch.
 - Echte KI-Antworten laufen in keinem automatischen Test. Die Tests stellen die Antwort nach (`tests/dateien/ki-antwort.json`
-  zu `plakat.jpg`, `ki-antwort-tafel.json` zu `speisetafel.jpg`, beide Bilder selbst gezeichnet).
+  zu `plakat.jpg`, `ki-antwort-tafel.json` zu `speisetafel.jpg`, beide Bilder selbst gezeichnet; das Maklerplakat im Hochformat zeichnet der Test selbst).
