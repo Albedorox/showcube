@@ -440,6 +440,10 @@ enabled = true
 [functions.vorlage-aus-bild]
 verify_jwt = false
 
+# Edge Function für die Ausfall-Meldung. Nur die Datenbank ruft sie auf und weist sich mit einem eigenen Schlüssel aus.
+[functions.ausfall-meldung]
+verify_jwt = false
+
 # ---------- Nur auf dem echten Projekt (Frankfurt) ----------
 # Lokal (npx supabase start, Tests) bleibt alles wie oben: keine Bestätigungsmail, kein SMTP.
 # Auf dem Server gehen Mails über das Postfach info@showcube.de bei Hostinger. Das Passwort steht nie hier,

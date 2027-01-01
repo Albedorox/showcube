@@ -39,11 +39,6 @@ Yodeck und OptiSigns schreiben nichts zur Mehrwertsteuer, ihr Preis gilt hier al
 **Weitere Richtwerte:** 43-Zoll-Bildschirm ab 449 € netto (Signaz), heller 55-Zoll-Schaufenster-Bildschirm etwa 1.500 € netto
 (Samsung OM55B, 1.779 € brutto im Handel), Strompreis 30 Cent als Annahme, im Rechner änderbar.
 
-## Was wir (noch) nicht versprechen
-
-Die Seite wirbt nicht mit einer Ausfall-Meldung: Das Panel zeigt den Online-Status, verschickt aber noch keine Meldung
-(siehe [backend.md](backend.md), „Was bewusst noch fehlt“).
-
 ## Regeln für den Vergleich
 
 Vergleichende Werbung ist erlaubt, wenn sie sachlich, nachprüfbar und aktuell ist. Deshalb: nur Zahlen mit Quelle und Datum,

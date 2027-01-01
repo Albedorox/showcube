@@ -425,11 +425,11 @@ function renderScreens(v: HTMLElement) {
   v.append(h('div', { class: 'alertset' }, h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: A.on, onchange: (e: any) => { A.on = e.target.checked; save(); render(); } }), 'Melde dich, wenn ein Bildschirm ausfällt'),
     A.on ? [h('select', { 'aria-label': 'Nach wie vielen Minuten', onchange: (e: any) => { A.after = +e.target.value; save(); render(); } }, [5, 10, 30, 60].map(m => h('option', { value: String(m), selected: A.after === m }, 'nach ' + m + ' min'))),
       h('select', { 'aria-label': 'Wie benachrichtigen', onchange: (e: any) => { A.to = e.target.value; save(); render(); } }, ['E-Mail und Push', 'nur E-Mail', 'nur Push aufs Handy'].map(x => h('option', { selected: A.to === x }, x))),
-      h('span', null, 'Prototyp: es wird nichts verschickt, das Panel zeigt nur, wann es passiert wäre.')] : null));
+      konto ? meldeWege() : h('span', null, 'Demo: Hier wird nichts verschickt. Mit deinem Konto meldet sich ShowCube wirklich.')] : null));
   const attn = h('div', { class: 'attn' });
   S.screens.filter(s => !isOn(s)).forEach(sc => {
     const sh = showById(sc.show), t = h('span', { class: 'small' });
-    const upd = () => { const at = sc.lastSeen + A.after * 60e3, sent = A.on && Date.now() > at; t.textContent = 'Seit ' + since(sc.lastSeen) + '. Die Box zeigt weiter den letzten Stand' + (sh && sc.revision < sh.revision ? ' und holt Stand ' + sh.revision + ', sobald sie wieder da ist.' : '.') + (sent ? ' ' + (A.to === 'nur Push aufs Handy' ? 'Push' : 'E-Mail') + ' an dich ging um ' + clock(at) + ' Uhr raus.' : A.on ? ' Meldung an dich um ' + clock(at) + ' Uhr, falls sie bis dahin nicht zurück ist.' : ''); };
+    const upd = () => { const at = sc.lastSeen + A.after * 60e3, sent = A.on && Date.now() > at; t.textContent = 'Seit ' + since(sc.lastSeen) + '. Die Box zeigt weiter den letzten Stand' + (sh && sc.revision < sh.revision ? ' und holt Stand ' + sh.revision + ', sobald sie wieder da ist.' : '.') + (konto ? meldeStand(sc, at) : sent ? ' ' + (A.to === 'nur Push aufs Handy' ? 'Push' : 'E-Mail') + ' an dich ging um ' + clock(at) + ' Uhr raus.' : A.on ? ' Meldung an dich um ' + clock(at) + ' Uhr, falls sie bis dahin nicht zurück ist.' : ''); };
     upd(); ticks.push(upd);
     attn.append(h('div', { class: 'attn-item bad' }, icon('alert'), h('div', null, h('b', null, '„' + sc.name + '“ bei ' + sc.place + ' ist offline'), t), h('button', { class: 'btn sm', onclick: () => openScreen(sc.id) }, 'Ansehen')));
   });
@@ -464,6 +464,78 @@ function renderScreens(v: HTMLElement) {
   });
   grid.append(h('button', { class: 'addcard', onclick: openPair }, icon('plus'), 'Bildschirm koppeln'));
   v.append(grid);
+}
+// ---------- Ausfall-Meldung mit Konto ----------
+// Prüfen und Verschicken macht der Server (supabase/migrations/20261231210000_ausfall_meldung.sql), auch wenn das Panel zu ist.
+// Das Panel stellt nur ein, wann und wohin, meldet dieses Gerät für Push an und zeigt, was wirklich verschickt wurde.
+let ausfaelle = new Map<string, { gemeldet: string | null; weg: string | null }>();
+async function holeAusfaelle() {
+  if (S.screens.every(isOn)) { ausfaelle.clear(); return; }
+  const r = await sb.from('ausfaelle').select('bildschirm_id,gemeldet,weg').eq('betrieb_id', konto.betrieb).is('zurueck', null);
+  if (!r.error && Array.isArray(r.data)) ausfaelle = new Map(r.data.map((x: any) => [x.bildschirm_id, x]));
+}
+function meldeStand(sc: Screen, at: number) {
+  const a = ausfaelle.get(sc.id), sh = showById(sc.show), per = sh ? periodOf(sh.pub || sh.cfg) : 'day';
+  if (a && a.gemeldet) { const t = Date.parse(a.gemeldet); return ' ' + (a.weg || 'Meldung') + (a.weg === 'E-Mail und Push' ? ' gingen ' : ' ging ') + (Date.now() - t > 864e5 ? 'vor ' + since(t) : 'um ' + clock(t) + ' Uhr') + ' raus.'; }
+  if (!S.alert.on) return '';
+  if (per === 'off' || per === 'rest') return ' Laut Zeitplan ist der Bildschirm gerade aus, deshalb kommt jetzt keine Meldung.';
+  return Date.now() < at ? ' Meldung um ' + clock(at) + ' Uhr, falls sie bis dahin nicht zurück ist.' : '';
+}
+// Push: 'geht nicht' (Browser kann es nicht), 'app' (iPhone: erst als App installieren), 'blockiert', 'aus' oder 'an'.
+let pushStand = '';
+const pushAbo = async () => { const reg = await navigator.serviceWorker.getRegistration(); return reg ? reg.pushManager.getSubscription() : null; };
+async function pushPruefen() {
+  const kann = pwaOn && 'PushManager' in window && 'Notification' in window;
+  const alt = pushStand;
+  if (!kann) pushStand = isIOS && pwaOn && !standalone() ? 'app' : 'geht nicht';
+  else if (Notification.permission === 'denied') pushStand = 'blockiert';
+  else {
+    const abo = await pushAbo().catch(() => null);
+    // Bei jedem Start neu eintragen: Adressen ändern sich, und das Gerät soll zum Konto gehören, das gerade angemeldet ist.
+    pushStand = abo && Notification.permission === 'granted' && !(await pushEintragen(abo)).error ? 'an' : 'aus';
+  }
+  if (pushStand !== alt && konto && view === 'screens') render(false);
+}
+const pushEintragen = (abo: PushSubscription) => { const k = abo.toJSON().keys || {}; return sb.rpc('push_anmelden', { p_endpoint: abo.endpoint, p_p256dh: k.p256dh, p_auth: k.auth }); };
+async function pushAn(btn: HTMLButtonElement) {
+  btn.disabled = true;
+  try {
+    // Zuerst fragen: Browser zeigen die Frage nur direkt nach dem Klick.
+    if (await Notification.requestPermission() !== 'granted') { await pushPruefen(); toast(pushStand === 'blockiert' ? 'Der Browser blockiert Mitteilungen von ShowCube.' : 'Ohne deine Erlaubnis geht Push nicht.'); return; }
+    const k = await sb.rpc('push_schluessel'); if (k.error) throw k.error;
+    if (!k.data) throw new Error('Push ist auf dem Server noch nicht eingerichtet.');
+    const key = Uint8Array.from(atob(k.data.replace(/-/g, '+').replace(/_/g, '/')), z => z.charCodeAt(0));
+    const reg = await navigator.serviceWorker.ready, alt = await reg.pushManager.getSubscription(); if (alt) await alt.unsubscribe();
+    const r = await pushEintragen(await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key })); if (r.error) throw r.error;
+    pushStand = 'an'; render(false); toast('Push ist auf diesem Gerät an.');
+  } catch (e) { toast('Push einschalten ging nicht: ' + fehlerText(e)); } finally { btn.disabled = false; }
+}
+async function pushAus() {
+  const abo = pwaOn && 'PushManager' in window ? await pushAbo().catch(() => null) : null;
+  if (abo) { await sb.rpc('push_abmelden', { p_endpoint: abo.endpoint }); await abo.unsubscribe().catch(() => {}); }
+  pushStand = 'aus';
+}
+async function meldungTesten(btn: HTMLButtonElement) {
+  btn.disabled = true; btn.textContent = 'Wird geschickt …';
+  try {
+    await sync();
+    const r = await sb.rpc('meldung_testen'); if (r.error) throw r.error;
+    let st: any = null;
+    for (let i = 0; i < 20 && !(st && (st.fertig || st.fehler)); i++) { await new Promise(z => setTimeout(z, 1500)); st = (await sb.rpc('meldung_stand', { p_id: r.data })).data; }
+    const weg = st && [st.mail && 'E-Mail an ' + konto.email, st.push && 'Push'].filter(Boolean).join(' und ');
+    toast(weg ? 'Test ist raus: ' + weg + '.' : 'Der Test ließ sich gerade nicht verschicken. ShowCube probiert es weiter.', undefined, undefined, 8000);
+  } catch (e) { toast(fehlerText(e), undefined, undefined, 8000); } finally { btn.disabled = false; btn.textContent = 'Test schicken'; }
+}
+function meldeWege() {
+  if (!konto.eigener) return h('span', null, 'Geht an die Konten dieses Betriebs.');
+  const push = S.alert.to === 'nur E-Mail' ? null
+    : pushStand === 'an' ? h('span', { class: 'weg' }, h('span', { class: 'dot on' }), 'Push ist auf diesem Gerät an', h('button', { class: 'btn ghost sm', type: 'button', onclick: async () => { await pushAus(); render(false); toast('Push ist auf diesem Gerät aus.'); } }, 'Ausschalten'))
+    : pushStand === 'aus' ? h('button', { class: 'btn sm', type: 'button', onclick: (e: any) => pushAn(e.currentTarget) }, 'Push auf diesem Gerät einschalten')
+    : pushStand === 'app' ? h('button', { class: 'btn sm', type: 'button', onclick: () => $('dlgInstall').showModal() }, 'Für Push erst als App installieren')
+    : pushStand === 'blockiert' ? h('span', null, 'Push ist blockiert. Erlaube Mitteilungen für ShowCube in den Einstellungen des Browsers.')
+    : pushStand ? h('span', null, 'Dieser Browser kann kein Push.') : null;
+  return h('div', { class: 'wege' }, S.alert.to === 'nur Push aufs Handy' ? null : h('span', null, 'E-Mail geht an ' + konto.email), push,
+    h('button', { class: 'btn sm', type: 'button', onclick: (e: any) => meldungTesten(e.currentTarget) }, 'Test schicken'));
 }
 // Einrichtungshilfe für frische Konten: drei Schritte, bis der erste Fernseher läuft. Verschwindet, sobald alle erledigt sind.
 function einrichtung() {
@@ -1378,7 +1450,7 @@ const resetDemo = () => undoable('Demo zurückgesetzt.', () => { S = seed(); nor
 // - Veröffentlichen legt ein Paket auf dem Server ab. Die Boxen holen es sich selbst.
 // - Bildschirme sind echte Boxen. Ihren Zustand holt das Panel alle 5 Sekunden.
 const sb = hatServer ? verbinden('showcube-panel') : null;
-let konto: { email: string; betrieb: string; admin?: boolean; name?: string } | null = null;
+let konto: { email: string; betrieb: string; admin?: boolean; name?: string; eigener?: boolean } | null = null;
 // Admins (ShowCube-Team) können jeden Betrieb öffnen. Welcher gerade offen ist, merkt sich der Browser.
 const AKEY = 'showcube-admin-betrieb';
 const CKEY = KEY + '-cloud';
@@ -1424,7 +1496,7 @@ async function cloudStart(email: string) {
   let gewaehlt = ''; try { gewaehlt = admin ? localStorage.getItem(AKEY) || '' : ''; } catch (e) {}
   const betrieb = gewaehlt || b.data || (cache && cache.betrieb);
   if (!betrieb) throw new Error('Zu diesem Konto gibt es keinen Betrieb.');
-  konto = { email, betrieb, admin };
+  konto = { email, betrieb, admin, eigener: !gewaehlt || gewaehlt === b.data };
   // Ab hier gelten nur noch die echten Daten. Die Demo wird verworfen.
   demo = false; try { sessionStorage.removeItem(DKEY); } catch (e) {}
   if (cache && cache.betrieb === betrieb) {
@@ -1436,6 +1508,7 @@ async function cloudStart(email: string) {
   if (b.error) { syncFehler = fehlerText(b.error); return; }
   await cloudLaden();
   holeBildschirmeLoop();
+  if (konto.eigener) pushPruefen().catch(() => {});
 }
 async function cloudLaden() {
   const b = konto.betrieb;
@@ -1544,6 +1617,7 @@ async function holeBildschirme() {
     }
   }
   if (S.screens.some(sc => !ids.has(sc.id))) { S.screens = S.screens.filter(sc => ids.has(sc.id)); neu = true; }
+  await holeAusfaelle();
   cacheCloud();
   if (neu) { render(); if (openId) drawScreenDlg(); } else { runTicks(); dticks.forEach(f => f()); }
 }
@@ -1754,6 +1828,8 @@ async function mfaEinrichten(bereich: HTMLElement) {
 async function abmelden() {
   await sync();
   if (syncFehler && !confirm('Einige Änderungen sind noch nicht auf dem Server. Trotzdem abmelden?')) return;
+  // Dieses Gerät soll nach dem Abmelden keine Nachrichten mehr zu diesem Konto bekommen.
+  await pushAus().catch(() => {});
   await sb.auth.signOut().catch(() => {});
   try { localStorage.removeItem(CKEY); localStorage.removeItem(AKEY); } catch (e) {}
   location.reload();
@@ -1980,6 +2056,8 @@ if (pwaOn) {
     if (!update || reloading) return;
     toast('Neue Version von ShowCube ist da.', () => { reloading = true; location.reload(); }, 'Neu laden', 20000);
   });
+  // Auf eine Push-Nachricht getippt, während das Panel offen war.
+  navigator.serviceWorker.addEventListener('message', e => { if (e.data && e.data.zeige === '#screens' && (konto || demo)) go('screens'); });
   addEventListener('load', () => navigator.serviceWorker.register('sw.js').then(reg => {
     // Bei längerem Offen-Lassen (z.B. Tablet an der Theke) stündlich nach Updates schauen.
     setInterval(() => reg.update().catch(() => {}), 60 * 60 * 1000);

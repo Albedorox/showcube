@@ -15,7 +15,7 @@
     "test:bilder": "playwright test --grep Bildvergleich --update-snapshots=changed",
     "backend:start": "supabase start -x studio,imgproxy,edge-runtime,logflare,vector,supavisor,mailpit,postgres-meta,realtime",
     "backend:stop": "supabase stop",
-    "backend:test": "node scripts/backend-test.mjs"
+    "backend:test": "node scripts/backend-test.mjs && node scripts/ausfall-test.mjs"
   },
   "devDependencies": {
     "@fontsource-variable/bricolage-grotesque": "^5.3.0",

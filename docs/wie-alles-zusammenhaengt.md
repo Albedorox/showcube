@@ -80,11 +80,13 @@ Mit Konto (sobald der Server eingerichtet ist, siehe [backend.md](backend.md)) i
 - Bildschirme sind echte Boxen (`player.html?cloud`), gekoppelt mit dem Code vom Fernseher.
 - Veröffentlichen, An/Aus, Neustart, Finden, Foto und Sofort-Hinweis erreichen die Box über das Internet,
   spätestens nach 10 Sekunden. Das Panel zeigt, wann sich jede Box zuletzt gemeldet hat.
+- Fällt eine Box aus, schickt der Server eine E-Mail und eine Push-Nachricht, und noch eine, wenn sie wieder da ist.
+  Siehe [ausfall-meldung.md](ausfall-meldung.md).
 
 Gespielt (in der Demo ohne Konto):
 - Kein Server, kein Login. Die Demo lebt nur im offenen Tab und speichert nichts dauerhaft.
 - Die Verbindung zwischen Panel und Player ist ein BroadcastChannel, funktioniert also nur im selben Browser.
 - Temperatur, Speicher, Netz und der Online-Status der Demo-Bildschirme sind erfunden.
 - Koppeln nimmt jeden sechsstelligen Code (mit Konto nur den echten).
-- Die Wiedergabezahlen der Demo-Bildschirme sind aus dem Zeitplan hochgerechnet. Die Meldung bei Ausfall verschickt nichts, auch mit Konto noch nicht.
+- Die Wiedergabezahlen der Demo-Bildschirme sind aus dem Zeitplan hochgerechnet. Die Meldung bei Ausfall verschickt in der Demo nichts.
 - Bewertungen tippt man im Prototyp ab. Später holt ShowCube Sterne und Stimmen aus dem Google-Unternehmensprofil.
