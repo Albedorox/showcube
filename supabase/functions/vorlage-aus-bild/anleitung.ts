@@ -1,0 +1,117 @@
+// Was die KI bei „Vorlage aus Bild“ wissen muss (Anleitung), was sie zurückgibt (Schema), und wie daraus die Form wird,
+// die der Designer versteht (umrechnen). Eigene Datei ohne Deno-Aufrufe, damit die Tests sie direkt prüfen können.
+//
+// Grundsätze:
+// - Erst verstehen, dann zerlegen: kontext steht im Schema vor den Elementen. Wer weiß, dass er eine Speisekarte
+//   vor sich hat, liest Gerichte mit Preisen als Liste und nicht als Textblock.
+// - Pixel statt Prozent: Das Modell misst in Pixeln des gesendeten Bildes deutlich genauer als in Prozent.
+// - Jede Elementart hat nur ihre eigenen Felder, alle Pflicht, mit neutralem Wert ("" oder 0) statt null. Das spart
+//   Antwortzeit und hält das Schema einfach genug für alle Modelle.
+
+/** Mitgelieferte Schriften (gleiche Namen wie SCHRIFTEN in shared/marke.ts, ein Test vergleicht beide Listen). */
+export const SCHRIFT_HILFE: Record<string, string> = {
+  'Figtree': 'neutrale Grotesk wie Helvetica, Arial, Roboto. Im Zweifel diese',
+  'Montserrat': 'breite geometrische Grotesk wie Futura, Gotham, Poppins',
+  'Bricolage Grotesque': 'kräftige, leicht eigenwillige Grotesk für Überschriften',
+  'Nunito': 'Grotesk mit runden Enden, freundlich, Kinder, Praxis',
+  'Oswald': 'schmale Grotesk, auch in Kleinbuchstaben, wie DIN Condensed, League Gothic',
+  'Bebas Neue': 'schmale, hohe Plakatschrift, nur Großbuchstaben',
+  'Playfair Display': 'Serifen mit starkem Kontrast, elegant, wie Didot, Bodoni',
+  'Lora': 'ruhige Buchserifen wie Garamond, Georgia, Times',
+  'Rokkitt': 'Slab Serif mit eckigen Serifen, Vintage, Western, Tafel, wie Rockwell',
+  'Alfa Slab One': 'sehr fette Slab Serif für ein bis zwei große Wörter',
+  'Lobster': 'kräftige, verbundene Schreibschrift, Retro, Diner',
+  'Dancing Script': 'schwungvolle, leichtere Schreibschrift, auch für Kalligrafie',
+  'Caveat': 'Handschrift wie mit Stift oder Kreide geschrieben',
+};
+
+const str = { type: 'string' }, int = { type: 'integer' }, num = { type: 'number' }, bool = { type: 'boolean' };
+const wahl = (...w: string[]) => ({ type: 'string', enum: w });
+const mit = (s: object, description: string) => ({ ...s, description });
+const objekt = (properties: Record<string, unknown>) => ({ type: 'object', additionalProperties: false, required: Object.keys(properties), properties });
+const kasten = { links: int, oben: int, rechts: int, unten: int };
+const schrift = wahl(...Object.keys(SCHRIFT_HILFE)), farbe = mit(str, '#rrggbb'), feld = mit(str, 'Name des Feldes oder ""');
+
+export const SCHEMA = objekt({
+  kontext: objekt({
+    branche: mit(str, 'Branche, z. B. „Gastronomie“, „Immobilien“, „Friseur“'),
+    art: mit(str, 'Was es ist, z. B. „Speisekarte“, „Objektangebot“, „Aktionsplakat“'),
+    stil: mit(str, 'Gestaltung in wenigen Wörtern, z. B. „Kreidetafel, Vintage“'),
+    aufbau: mit(str, 'Zwei, drei Sätze: welche Bereiche es gibt, was zusammengehört, was der Betrieb später ändert'),
+  }),
+  name: mit(str, 'Kurzer deutscher Name für die Vorlage'),
+  hinweis: mit(str, 'Ein Satz für den Nutzer, z. B. über ein Wasserzeichen, sonst ""'),
+  hintergrund_art: wahl('farbe', 'verlauf', 'struktur', 'foto'),
+  hintergrund: mit(str, 'Farbe des leeren Hintergrunds, #rrggbb'),
+  verlauf: mit(str, 'Bei „verlauf“ die zweite Farbe (unten rechts), sonst ""'),
+  farben: objekt({ primaer: farbe, zweit: farbe, dunkel: farbe, hell: farbe }),
+  elemente: {
+    type: 'array',
+    description: 'Von hinten nach vorn',
+    items: { anyOf: [
+      objekt({ art: wahl('text'), ...kasten, text: str, beispiel: str, schriftart: schrift, rolle: wahl('titel', 'text'), zeilenhoehe: int, gewicht: int,
+        ausrichtung: wahl('left', 'center', 'right'), vertikal: wahl('oben', 'mitte', 'unten'), grossbuchstaben: bool, drehung: num, farbe, hinterlegt: mit(str, '#rrggbb oder ""'), feld }),
+      objekt({ art: wahl('liste'), ...kasten, zeilen: { type: 'array', items: objekt({ name: str, preis: str, info: str, beispiel: str }) },
+        schriftart: schrift, preisschrift: schrift, zeilenhoehe: int, gewicht: int, grossbuchstaben: bool, punkte: bool, farbe, feld }),
+      objekt({ art: wahl('bild', 'logo'), ...kasten, beschreibung: str, freistellen: bool, ecken: int, feld }),
+      objekt({ art: wahl('linien'), ...kasten, beschreibung: str }),
+      objekt({ art: wahl('flaeche', 'kreis'), ...kasten, fuellung: farbe, ecken: int, deckkraft: num }),
+      objekt({ art: wahl('qr'), ...kasten, text: str, farbe, fuellung: farbe, feld }),
+    ] },
+  },
+});
+
+export const SYSTEM = `Du machst aus einem fertigen Werbebild (Plakat, Speisekarte, Flyer, Aushang, Screenshot) eine bearbeitbare Vorlage für Bildschirme in kleinen Betrieben. Deine Antwort wird automatisch in Ebenen übersetzt: Texte werden echte Texte, Motive werden ausgeschnitten und freigestellt, der Hintergrund wird ohne Inhalt neu aufgebaut. Der Nutzer tauscht danach Texte, Preise, Bilder und den Hintergrund aus, ohne dass Reste des Originals stehen bleiben.
+
+# Zuerst verstehen
+Fülle kontext aus, bevor du zerlegst: Um welche Branche geht es, was für ein Stück ist es, welche Bereiche hat es, was gehört zusammen? Entscheide danach, was eine Überschrift ist, was eine Preisliste, was Schmuck und was der Betrieb regelmäßig ändert. Gib Feldern und Namen Bezeichnungen aus der Welt des Betriebs: in der Gastronomie „Hauptgerichte“, beim Makler „Kaufpreis“ und „Wohnfläche“, beim Friseur „Leistungen“.
+
+# Kästen
+links, oben, rechts, unten sind absolute Pixel im gesendeten Bild, Ursprung oben links. Der Kasten umschließt das Element ganz, mit allem, was dazugehört (Dampf über der Tasse, Tellerrand, Gabel), und möglichst nichts vom Nachbarn. Im Zweifel ein paar Pixel größer: Die genaue Kante wird danach im Bild gemessen, Abgeschnittenes ist verloren.
+
+# Hintergrund
+- farbe: einfarbig. verlauf: weicher Verlauf von oben links nach unten rechts. struktur: Tafel, Papier, Holz, Beton, Stoff oder ein anderer Verlauf. foto: Ein Foto füllt die ganze Fläche, und Inhalte liegen darauf.
+- hintergrund ist die Farbe an leeren Stellen. Den Hintergrund nie zusätzlich als Element aufführen.
+
+# Elemente
+Erfasse jedes sichtbare Element genau einmal, von hinten nach vorn.
+- text: ein Block mit gleicher Schrift, Größe und Farbe. Wortlaut exakt mit Umlauten und Satzzeichen, Umbrüche als \\n. Name und Claim des Betriebs, Überschriften, Störer, Uhrzeiten, Kleingedrucktes. Unterschiedliche Schriften oder Größen sind getrennte Elemente.
+- liste: alles, was sich als Zeilen mit Name und Preis (oder Wert) liest: Gerichte, Getränke, Leistungen, Eckdaten einer Wohnung, Öffnungszeiten. Ein Element pro Bereich, der Kasten reicht vom ersten Namen bis zum letzten Preis. Jede Zeile mit name, preis (mit Währungszeichen wie im Bild) und info (Beschreibung oder Zutaten darunter, sonst ""). Die Überschrift des Bereichs ist ein eigener text. Steht ein Preis allein und groß, ist er ein text.
+- bild: Foto, Illustration, Icon, Banner, Band, Schild oder Etikett. Jedes Motiv einzeln, auch wenn mehrere ähnlich sind. freistellen = true, wenn das Motiv eine eigene Form auf dem Hintergrund hat (Teller, Tasse, Person, Banner), false bei einem rechteckigen Foto. Liegt Text auf einem Banner, ist das Banner ein bild und der Text darauf ein eigener text. ecken = Eckenradius in Prozent der kürzeren Seite.
+- linien: Rahmen, Trennlinien, Zierstriche, gepunktete Linien. Ein Rahmen um alles ist ein Element, jede Trennlinie ein eigenes mit schmalem Kasten.
+- flaeche, kreis: einfarbige Formen ohne Verzierung (Balken, Kasten, runder Störer).
+- logo: nur ein echtes Firmenlogo. qr: QR-Code, text ist der Link, falls lesbar.
+Mit Kratzern, Staub und Papierfasern gibst du dich nicht ab, sie gehören zum Hintergrund. Das Wasserzeichen einer Bildagentur (iStock, Shutterstock, Adobe Stock) ist kein Element. Nenne es in hinweis und schreib dazu, dass das Bild vor dem Einsatz eine Lizenz braucht.
+
+# Schrift
+Wähle als schriftart die ähnlichste dieser Schriften. Achte auf Gattung, Breite und Stimmung, gleiche Schrift im Bild bekommt überall dieselbe Wahl:
+${Object.entries(SCHRIFT_HILFE).map(([n, t]) => `- ${n}: ${t}`).join('\n')}
+zeilenhoehe ist die Höhe einer Zeile in Pixeln, von der Oberkante der Großbuchstaben bis zur Unterlänge. gewicht 300 bis 900. drehung in Grad, im Uhrzeigersinn positiv, steigt der Text nach rechts an, ist sie negativ, gerader Text hat 0. Der Kasten eines schrägen Textes umschließt ihn so, wie er im Bild steht. Steht jedes Wort auf einem eigenen Banner oder in eigener Neigung, ist jedes Wort ein eigener text.
+
+# Platzhalter und Felder
+- beispiel: Steht im Bild nur ein Platzhalter (Dish Name, Lorem ipsum, Your Text, Musterstraße), schlag einen passenden deutschen Text für genau diesen Betrieb und Bereich vor, in der Länge ähnlich. Bei Zeilen einer Liste im Format „Name | Preis“, beim Namen des Betriebs {name}. Steht im Bild echter Inhalt, ist beispiel "".
+- feld: kurzer deutscher Name für alles, was der Betrieb regelmäßig ändert (Listen, Preise, Angebot, Datum, austauschbare Fotos). Schmuck, feste Überschriften und Slogans bekommen "".`;
+
+export const auftrag = (breite: number, hoehe: number) => `Das Bild ist ${breite} × ${hoehe} Pixel groß. Mach daraus eine Vorlage.`;
+
+/** Antwort der KI (Pixel, "" = leer) → Erkennung für den Designer (Prozent, null = leer), siehe RohEl in designer/aus-bild.ts. */
+// deno-lint-ignore no-explicit-any
+export function umrechnen(a: any, breite: number, hoehe: number) {
+  const p = (v: number, g: number) => Math.round(Math.max(0, Math.min(100, v / g * 100)) * 100) / 100, oder = (s?: string) => s && s.trim() ? s : null;
+  const { aufbau: _, ...kontext } = a.kontext || {};
+  return {
+    name: a.name, kontext, hinweis: oder(a.hinweis), hintergrund_art: a.hintergrund_art, hintergrund: a.hintergrund,
+    verlauf: a.hintergrund_art === 'verlauf' ? oder(a.verlauf) : null, farben: a.farben,
+    // deno-lint-ignore no-explicit-any
+    elemente: a.elemente.map((e: any) => {
+      const { links, oben, rechts, unten, rolle, zeilenhoehe, ...rest } = e;
+      const x = p(Math.min(links, rechts), breite), y = p(Math.min(oben, unten), hoehe);
+      const el: Record<string, unknown> = { ...rest, x, y, w: Math.round((p(Math.max(links, rechts), breite) - x) * 100) / 100, h: Math.round((p(Math.max(oben, unten), hoehe) - y) * 100) / 100 };
+      if (rolle) el.schrift = rolle;
+      if (zeilenhoehe) el.zeilenhoehe = p(zeilenhoehe, hoehe);
+      for (const k of ['beispiel', 'hinterlegt', 'feld', 'beschreibung']) if (k in el) el[k] = oder(el[k] as string);
+      if (e.art === 'text') el.text = String(e.text).replace(/\\n/g, '\n');
+      return el;
+    }),
+  };
+}

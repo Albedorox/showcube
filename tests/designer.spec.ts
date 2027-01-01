@@ -1,6 +1,8 @@
 // Vorlagen-Designer (release/designer.html): Marke und eigene animierte Vorlagen.
 import { test, expect, nurLinux, erwarteAufLeinwand, slideshowOeffnen, uhrAnhalten, uhrVor, JETZT } from './hilfen';
 import type { Page } from '@playwright/test';
+import tafelAntwort from './dateien/ki-antwort-tafel.json' with { type: 'json' };
+import { SCHRIFT_HILFE, SCHEMA, umrechnen } from '../supabase/functions/vorlage-aus-bild/anleitung';
 
 const vorlagen = async (page: Page) => {
   await page.goto('release/designer.html');
@@ -309,6 +311,32 @@ test.describe('Vorlagen-Designer', () => {
     await expect.poll(wechsel, { message: 'nach dem Film geht es weiter', timeout: 5_000 }).toBeGreaterThan(vorher);
   });
 
+  test('Preisliste und schräger Text: gestalten im Designer, Preis ändern im Panel', async ({ page, context }) => {
+    await vorlagen(page);
+    await page.locator('.werkzeuge').getByRole('button', { name: 'Preisliste', exact: true }).click();
+    await expect(page.locator('.eig h3', { hasText: 'Preisliste' })).toBeVisible();
+    await page.getByLabel('Einträge').fill('Rumpsteak | 24,90 € | mit Pfefferrahm\nTagessuppe 5,90 €');
+    await page.getByLabel('Schrift der Preise').selectOption('Rokkitt');
+    await page.getByLabel('Punkte bis zum Preis').check();
+    for (const t of ['Rumpsteak', 'mit Pfefferrahm', 'Tagessuppe', '5,90 €']) await erwarteAufLeinwand(page, t);
+    await page.locator('.werkzeuge').getByRole('button', { name: 'Text', exact: true }).click();
+    await page.getByLabel('Schriftart').selectOption('Lobster');
+    await page.getByLabel('Drehung in Grad').fill('-12'); await page.getByLabel('Drehung in Grad').press('Enter');
+    await expect.poll(async () => (await ersteVorlage(page))?.quer.slice(-2)).toMatchObject([{ typ: 'liste', frei: 'Preisliste', preisschrift: 'Rokkitt', punkte: true }, { typ: 'text', schriftart: 'Lobster', drehung: -12 }]);
+
+    const vorlage = await page.locator('.vitem[aria-current="true"] b').innerText();
+    const [panel] = await Promise.all([context.waitForEvent('page'), page.getByRole('button', { name: 'Ins Panel übernehmen' }).click()]);
+    await panel.waitForLoadState();
+    await slideshowOeffnen(panel, 'Mittags- und Abendkarte');
+    await panel.getByRole('tab', { name: /^Bausteine/ }).click();
+    await panel.locator('button.own', { hasText: vorlage }).first().click();
+    // Die Einträge der Vorlage stehen schon im Feld, geändert wird nur der eine Preis.
+    const liste = panel.getByLabel('Preisliste').last();
+    await expect(liste).toHaveValue('Rumpsteak | 24,90 € | mit Pfefferrahm\nTagessuppe 5,90 €');
+    await liste.fill('Rumpsteak | 26,50 €\nTagessuppe | 5,90 €');
+    await erwarteAufLeinwand(panel, '26,50 €');
+  });
+
   test('Bildvergleich Marke', async ({ page }) => {
     nurLinux();
     await uhrAnhalten(page);
@@ -385,7 +413,7 @@ test.describe('Vorlagen-Designer: Vorlage aus Bild', () => {
     expect(kiAufrufe, 'SVG braucht keine KI').toBe(0);
   });
 
-  test('Bild mit KI (Pro): schickt das Bild verkleinert und baut die Vorlage aus der Antwort', async ({ page }) => {
+  test('Bild mit KI (Pro): schickt das Bild in passender Größe und baut die Vorlage aus der Antwort', async ({ page }) => {
     await angemeldet(page, { pro: true, grenze: 50, genutzt: 9 });
     let anfrage: any = null, kopf = '', aufrufe = 0;
     await page.route(FUNKTION, async r => {
@@ -399,9 +427,9 @@ test.describe('Vorlagen-Designer: Vorlage aus Bild', () => {
     await expect(dlg.getByRole('button', { name: 'Ebenen übernehmen (ohne KI)' })).toHaveCount(0);
     await dlg.getByRole('button', { name: /^Mit KI erkennen/ }).click();
     await expect(dlg.locator('.ab-ergebnis')).toContainText('Mittagstisch · 7 Ebenen: 1 Bild, 5 Texte, 1 Kreis · noch 40 Analysen diesen Monat');
-    // Gesendet: angemeldet, Bild als JPEG, höchstens 1568 px, kein Schlüssel im Browser.
+    // Gesendet: angemeldet, Bild als JPEG in der größten Auflösung, die das Modell unverändert ansieht, kein Schlüssel im Browser.
     expect(kopf).toMatch(/^Bearer ey/);
-    expect(anfrage).toMatchObject({ medientyp: 'image/jpeg', breite: 1568, hoehe: 882 });
+    expect(anfrage).toMatchObject({ medientyp: 'image/jpeg', breite: 2576, hoehe: 1449 });
     expect(anfrage.bild.length).toBeGreaterThan(10_000);
     expect(JSON.stringify(anfrage)).not.toMatch(/sk-ant|anthropic/i);
     // Farben in die Marke übersetzen geht ohne neue Analyse.
@@ -412,7 +440,7 @@ test.describe('Vorlagen-Designer: Vorlage aus Bild', () => {
     expect(v.quer.every((e: any) => !e.fuell || ['primaer', 'zweit', 'dunkel', 'hell'].includes(e.fuell))).toBe(true);
     expect(['primaer', 'zweit', 'dunkel', 'hell']).toContain(v.hinter);
     const foto = v.quer[0];
-    expect(foto).toMatchObject({ frei: 'Foto', passt: 'contain', x: 54.2, w: 41.7 });
+    expect(foto).toMatchObject({ frei: 'Foto', passt: 'contain', x: 54.2, w: 41.6 });   // an der echten Bildkante gemessen
     expect(foto.bild).toMatch(/^data:image\/jpeg/);
     expect(v.quer.find((e: any) => e.text === '8,90 €')).toMatchObject({ frei: 'Preis', vert: 'mitte', ausr: 'center', rolle: 'titel' });
     expect(v.quer.find((e: any) => e.text === 'MITTAGSTISCH')).toMatchObject({ gross: true, farbe: 'zweit' });
@@ -466,6 +494,138 @@ test.describe('Vorlagen-Designer: Vorlage aus Bild', () => {
     await expect(dlg.getByRole('alert')).toHaveCount(1);
     await expect(dlg.getByText('Noch nicht erkannt.')).toHaveCount(0);
     await expect(ergebnisFeld.getByRole('button', { name: /^Mit KI erkennen/ })).toBeEnabled();
+  });
+
+  // Kreidetafel (tests/dateien/speisetafel.jpg, selbst gezeichnet) mit einer Antwort in der Form, wie die KI sie liefert:
+  // Pixel im gesendeten Bild, Kästen absichtlich ein paar Pixel daneben.
+  const tafelErkennen = async (page: Page) => {
+    await angemeldet(page, { pro: true, admin: true, grenze: null });
+    const erkennung = umrechnen(tafelAntwort, 2400, 1350);
+    await page.route(FUNKTION, r => r.request().method() === 'OPTIONS' ? r.fulfill({ status: 204, headers: CORS }) : r.fulfill({ json: { erkennung, rest: null }, headers: CORS }));
+    const dlg = await ausBildDialog(page);
+    await dlg.getByLabel('Bild oder SVG wählen').setInputFiles('tests/dateien/speisetafel.jpg');
+    await dlg.getByRole('button', { name: /^Mit KI erkennen/ }).click();
+    await expect(dlg.locator('.ab-ergebnis')).toContainText('2 Listen');
+    return dlg;
+  };
+  // Hellster Wert und mittlere Deckkraft in Ausschnitten eines Bildes (Prozent: x, y, Breite, Höhe).
+  const messen = (page: Page, bild: string, felder: number[][]) => page.evaluate(async ([bild, felder]) => {
+    const i = new Image(); i.src = bild as string; await i.decode();
+    const c = document.createElement('canvas'); c.width = i.width; c.height = i.height; const x = c.getContext('2d'); x.drawImage(i, 0, 0);
+    return (felder as number[][]).map(([a, b, w, h]) => {
+      const d = x.getImageData(Math.round(a / 100 * c.width), Math.round(b / 100 * c.height), Math.max(1, Math.round(w / 100 * c.width)), Math.max(1, Math.round(h / 100 * c.height))).data;
+      let hell = 0, deck = 0; for (let k = 0; k < d.length; k += 4) { hell = Math.max(hell, (d[k] + d[k + 1] + d[k + 2]) / 3); deck += d[k + 3]; }
+      return { hell: Math.round(hell), deck: Math.round(deck / (d.length / 4)) };
+    });
+  }, [bild, felder] as const);
+
+  test('Speisekarte mit KI: Kontext, ähnliche Schriften, Preislisten, leerer Hintergrund, freigestellte Motive', async ({ page }) => {
+    const dlg = await tafelErkennen(page);
+    await expect(dlg.locator('.ab-kontext')).toHaveText('Erkannt: Gastronomie · Speisekarte · Kreidetafel, Vintage');
+    await expect(dlg.locator('.ab-hinweis')).toContainText('Bitte durch deine Gerichte ersetzen');
+    await dlg.getByRole('button', { name: 'Als Vorlage übernehmen' }).click();
+    const v = await letzteVorlage(page, 'Kreidetafel-Speisekarte'), el = (f: (e: any) => boolean) => v.quer.find(f);
+
+    // Schriften: die ähnlichste mitgelieferte pro Text, nicht die der Marke. Schräger Text bleibt schräg.
+    expect(el(e => e.text === 'Restaurant Name').schriftart).toBe('Dancing Script');
+    expect(el(e => e.text === 'MENU').schriftart).toBe('Rokkitt');
+    expect(el(e => e.text === 'HAPPY')).toMatchObject({ schriftart: 'Rokkitt', drehung: -12 });
+    // Gerichte sind eine Liste mit Preisen und als Feld frei.
+    expect(el(e => e.typ === 'liste')).toMatchObject({ text: 'Dish Name | $10\nDish Name | $12\nDish Name | $17', frei: 'Hauptgerichte', preisschrift: 'Rokkitt' });
+    // Die Lage kommt aus dem Bild, nicht aus dem ungenauen Kasten der KI: „MENU“ beginnt bei 6,9 % und ist 25,7 % breit.
+    const menu = el(e => e.text === 'MENU'); expect(Math.abs(menu.x - 6.9)).toBeLessThan(1);
+
+    // Hintergrund: eigene Ebene ganz hinten, ohne Reste von Titel, Teller, Liste, Banner und Rahmen.
+    expect(v.quer[0]).toMatchObject({ typ: 'bild', name: 'Hintergrund', x: 0, y: 0, w: 100, h: 100 });
+    for (const f of await messen(page, v.quer[0].bild, [[6, 8, 34, 30], [5, 43, 25, 32], [31, 46, 22, 26], [61, 9, 32, 15], [0, 0, 100, 4]])) expect(f.hell, 'Hintergrund ist leer').toBeLessThan(110);
+
+    // Teller: ohne Tafel drumherum (Ecken durchsichtig), ganz und mit deckender Mitte, obwohl der Kasten zu knapp war.
+    const teller = el(e => e.name === 'Steak auf Teller');
+    expect(teller).toMatchObject({ typ: 'bild', frei: 'Foto Hauptgericht' });
+    expect(Math.abs(teller.x - 6.1)).toBeLessThan(.6); expect(Math.abs(teller.w - 22.7)).toBeLessThan(1);
+    const [e1, e2, mitte] = await messen(page, teller.bild, [[0, 0, 8, 8], [92, 92, 8, 8], [30, 30, 40, 40]]);
+    expect(e1.deck).toBeLessThan(10); expect(e2.deck).toBeLessThan(10); expect(mitte.deck).toBe(255);
+    // Banner: der Text darauf ist eine eigene Ebene und steht nicht noch einmal im Bild.
+    const [imBanner] = await messen(page, el(e => e.name === 'Banner').bild, [[20, 20, 60, 60]]);
+    expect(imBanner.deck === 0 || imBanner.hell < 130, 'Banner ohne alten Text').toBe(true);
+  });
+
+  test('Speisekarte mit KI: anderer Hintergrund scheint um die Motive durch, sonst bleibt alles stehen', async ({ page }) => {
+    const dlg = await tafelErkennen(page);
+    await dlg.getByLabel('Animationen vorschlagen').uncheck();
+    await dlg.getByRole('button', { name: 'Als Vorlage übernehmen' }).click();
+    await letzteVorlage(page, 'Kreidetafel-Speisekarte');
+    await page.locator('.zr', { hasText: 'Hintergrund' }).first().click();
+    await expect(page.locator('.eig h3', { hasText: 'Bild' })).toBeVisible();
+    await page.locator('.eig input[type="file"]').setInputFiles('tests/dateien/bild-breit-rot.png');
+    const rot = async (x: number, y: number) => { const [r, g, b] = await bildpunkt(page, x, y); return r > 120 && g < 90 && b < 90; };
+    await expect.poll(() => rot(50, 88), { message: 'neuer Hintergrund ist da' }).toBe(true);
+    expect(await rot(6.6, 45.5), 'neben dem Teller scheint der neue Hintergrund durch').toBe(true);
+    expect(await rot(28, 72), 'auch in der Ecke unten rechts').toBe(true);
+    const [r, g, b] = await bildpunkt(page, 8.5, 59); expect(Math.min(r, g, b), 'der Teller selbst bleibt weiß').toBeGreaterThan(200);
+  });
+
+  test('Speisekarte mit KI: Beispieltexte, Schriften der Marke und rechteckige Bilder auf Wunsch', async ({ page }) => {
+    const dlg = await tafelErkennen(page);
+    await dlg.getByLabel('Platzhalter durch passende Beispiele ersetzen').check();
+    await dlg.getByRole('button', { name: 'Schriften der Marke' }).click();
+    await dlg.getByLabel('Motive freistellen').uncheck();
+    await dlg.getByRole('button', { name: 'Als Vorlage übernehmen' }).click();
+    const v = await letzteVorlage(page, 'Kreidetafel-Speisekarte');
+    expect(v.quer.find((e: any) => e.typ === 'liste').text).toBe('Rumpsteak | 24,90 €\nSchnitzel | 16,90 €\nZanderfilet | 21,90 €');
+    expect(v.quer.filter((e: any) => e.typ === 'text').map((e: any) => e.text)).toEqual(expect.arrayContaining(['{name}', 'SPEISEN', 'KALTGETRÄNKE', 'Täglich frisch']));
+    expect(v.quer.some((e: any) => e.schriftart || e.preisschrift), 'keine festen Schriften').toBe(false);
+    expect(v.quer.find((e: any) => e.name === 'Steak auf Teller').bild).toMatch(/^data:image\/jpeg/);
+    await erwarteAufLeinwand(page, 'Café Morgenrot');
+    await erwarteAufLeinwand(page, '24,90 €');
+  });
+
+  test('Plakat auf einem Foto: Schrift verschwindet aus dem Foto, auch auf heller Wand', async ({ page }) => {
+    await angemeldet(page, { pro: true, grenze: 50, genutzt: 0 });
+    const dlg = await ausBildDialog(page);
+    // Helle Wand links, dunkler Bildschirm rechts, weiße Schrift über beides.
+    const bild = await page.evaluate(() => {
+      const c = document.createElement('canvas'); c.width = 1600; c.height = 900; const x = c.getContext('2d');
+      x.fillStyle = '#c9b9a2'; x.fillRect(0, 0, 1600, 900); x.fillStyle = '#14181a'; x.fillRect(300, 0, 1300, 900);
+      x.fillStyle = '#ffffff'; x.font = '700 150px sans-serif'; x.textBaseline = 'top'; x.fillText('AKTION', 100, 200); return c.toDataURL('image/jpeg', .92).split(',')[1];
+    });
+    const breite = 720;
+    const erkennung = umrechnen({ kontext: { branche: 'Gastronomie', art: 'Plakat', stil: 'Foto', aufbau: '' }, name: 'Aktion', hinweis: '', hintergrund_art: 'foto', hintergrund: '#14181a', verlauf: '', farben: {},
+      elemente: [{ art: 'text', links: 95, oben: 190, rechts: 95 + breite, unten: 360, text: 'AKTION', beispiel: '', schriftart: 'Figtree', rolle: 'titel', zeilenhoehe: 150, gewicht: 700, ausrichtung: 'left', vertikal: 'mitte', grossbuchstaben: true, drehung: 0, farbe: '#ffffff', hinterlegt: '', feld: '' }] }, 1600, 900);
+    await page.route(FUNKTION, r => r.request().method() === 'OPTIONS' ? r.fulfill({ status: 204, headers: CORS }) : r.fulfill({ json: { erkennung, rest: 49 }, headers: CORS }));
+    await dlg.getByLabel('Bild oder SVG wählen').evaluate((feld: HTMLInputElement, b64) => {
+      const d = new DataTransfer(); d.items.add(new File([Uint8Array.from(atob(b64), c => c.charCodeAt(0))], 'aktion.jpg', { type: 'image/jpeg' }));
+      feld.files = d.files; feld.dispatchEvent(new Event('change', { bubbles: true }));
+    }, bild);
+    await dlg.getByRole('button', { name: /^Mit KI erkennen/ }).click();
+    await expect(dlg.locator('.ab-hinweis')).toHaveCount(0);
+    await dlg.getByRole('button', { name: 'Als Vorlage übernehmen' }).click();
+    const v = await letzteVorlage(page, 'Aktion');
+    expect(v.quer.map((e: any) => e.name || e.text)).toEqual(['Hintergrund', 'AKTION']);
+    const [wand, schirm] = await messen(page, v.quer[0].bild, [[4, 18, 14, 24], [20, 18, 50, 24]]);
+    expect(wand.hell, 'kein weißer Rest auf der hellen Wand').toBeLessThan(205); expect(schirm.hell, 'kein weißer Rest auf dem Bildschirm').toBeLessThan(205);
+  });
+
+  test('Dauert die KI zu lange, steht das im Ergebnisfeld', async ({ page }) => {
+    await angemeldet(page, { pro: true, grenze: 50, genutzt: 0 });
+    await page.route(FUNKTION, r => r.request().method() === 'OPTIONS' ? r.fulfill({ status: 204, headers: CORS }) : r.fulfill({ status: 504, json: { fehler: 'KI_ZU_LANGE', text: 'x' }, headers: CORS }));
+    const dlg = await ausBildDialog(page);
+    await dlg.getByLabel('Bild oder SVG wählen').setInputFiles('tests/dateien/plakat.jpg');
+    await dlg.getByRole('button', { name: /^Mit KI erkennen/ }).click();
+    await expect(dlg.getByRole('alert')).toHaveText('Die KI hat für dieses Bild zu lange gebraucht. Bitte noch einmal versuchen.');
+  });
+
+  test('Anleitung der KI passt zum Designer: gleiche Schriften, Pixel werden Prozent', async ({ page }) => {
+    await vorlagen(page);
+    await page.locator('.werkzeuge').getByRole('button', { name: 'Text', exact: true }).click();
+    const auswahl = (await page.getByLabel('Schriftart').locator('option').evaluateAll(os => os.map(o => (o as HTMLOptionElement).value))).filter(Boolean);
+    expect(Object.keys(SCHRIFT_HILFE).sort(), 'SCHRIFT_HILFE (Edge Function) = SCHRIFTEN (shared/marke.ts)').toEqual(auswahl.sort());
+    // Das Schema stellt den Kontext vor die Elemente: Erst verstehen, dann zerlegen.
+    expect((SCHEMA as any).required[0]).toBe('kontext');
+    const a = umrechnen({ kontext: { branche: 'Immobilien', art: 'Objektangebot', stil: 'hell', aufbau: 'intern' }, name: 'A', hinweis: '', hintergrund_art: 'farbe', hintergrund: '#ffffff', verlauf: '#000000', farben: {},
+      elemente: [{ art: 'text', links: 1100, oben: 50, rechts: 100, unten: 150, text: 'Zu\\nverkaufen', beispiel: '', rolle: 'titel', zeilenhoehe: 50, drehung: 0, hinterlegt: '', feld: 'Titel' }] }, 1000, 500);
+    expect(a).toMatchObject({ kontext: { branche: 'Immobilien', art: 'Objektangebot', stil: 'hell' }, hinweis: null, verlauf: null });
+    expect(a.elemente[0]).toMatchObject({ x: 10, y: 10, w: 90, h: 20, zeilenhoehe: 10, schrift: 'titel', text: 'Zu\nverkaufen', feld: 'Titel', beispiel: null, hinterlegt: null });
   });
 });
 
