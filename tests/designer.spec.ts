@@ -4,6 +4,7 @@ import type { Locator, Page } from '@playwright/test';
 import tafelAntwort from './dateien/ki-antwort-tafel.json' with { type: 'json' };
 import { SCHRIFT_HILFE, SCHEMA, korrigieren, umrechnen } from '../supabase/functions/vorlage-aus-bild/anleitung';
 import { verrutscht } from '../designer/aufteilung';
+import { flecken, flicken } from '../designer/bild-ebenen';
 import { eingabe, kosten, maxAntwort } from '../supabase/functions/vorlage-aus-bild/kosten';
 
 const vorlagen = async (page: Page) => {
@@ -702,16 +703,71 @@ test.describe('Vorlagen-Designer: Vorlage aus Bild', () => {
     await expect.poll(async () => { const b = await lagen(); return (b[1].y - b[0].y) / (a[1].y - a[0].y); }).toBeGreaterThan(1.2);
   });
 
-  // Selbstkontrolle: schlichtes Plakat (hier gezeichnet). nachbessern = was der Server auf die Nachbesserung antwortet.
-  const aktionErkennen = async (page: Page, erste: (roh: any) => any, nachbessern?: (roh: any) => any) => {
-    await angemeldet(page, { pro: true, admin: true, grenze: null });
+  // Hauswand mit sanftem Schatten, darüber gemusterte Dachziegel. In der Wand fehlt ein Stück (dort lag der QR-Code).
+  const wandMitLoch = () => {
+    const w = 480, h = 640, d = new Uint8ClampedArray(w * h * 4), loch = new Uint8Array(w * h), ziegel = (x: number, y: number) => ((x >> 3) + (y >> 3)) % 2 ? 60 : 130;
+    const drin = (x: number, y: number) => x >= 180 && x < 300 && y >= 430 && y < 550;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = y * w + x, dach = y < 260, g = dach ? ziegel(x, y) : 190 - x * .08; d.set(dach ? [g, g, g, 255] : [g - 20, g, g + 15, 255], i * 4); if (drin(x, y)) loch[i] = 1; }
+    return { w, h, d, loch, ziegel, drin };
+  };
+
+  test('Auffüllen: Hinter dem QR-Code geht die Wand weiter, ohne Stücke vom Dach', () => {
+    const { w, h, d, loch } = wandMitLoch();
+    for (let i = 0; i < loch.length; i++) if (loch[i]) d.set([150, 150, 150, 255], i * 4);   // weich vorgefüllt, hier absichtlich im Ton daneben
+    flicken(d, loch, loch, w, h);
+    let min = 255, max = 0; for (let i = 0; i < loch.length; i++) if (loch[i]) { min = Math.min(min, d[i * 4 + 1]); max = Math.max(max, d[i * 4 + 1]); }
+    expect(min, 'kein dunkler Ziegel in der Wand').toBeGreaterThan(150); expect(max).toBeLessThan(200);
+    expect(flecken(d, loch, loch, w, h)).toEqual([]);
+  });
+
+  test('Auffüllen: Ein fremdes Muster und ein verwischter Fleck fallen der Selbstkontrolle auf', () => {
+    const fremd = wandMitLoch(); for (let y = 0; y < fremd.h; y++) for (let x = 0; x < fremd.w; x++) if (fremd.drin(x, y)) { const g = fremd.ziegel(x, y); fremd.d.set([g, g, g, 255], (y * fremd.w + x) * 4); }
+    expect(flecken(fremd.d, fremd.loch, fremd.loch, fremd.w, fremd.h)).toMatchObject([{ x0: expect.any(Number) }]);
+    const fleck = wandMitLoch(); for (let i = 0; i < fleck.loch.length; i++) if (fleck.loch[i]) fleck.d.set([110, 112, 115, 255], i * 4);
+    expect(flecken(fleck.d, fleck.loch, fleck.loch, fleck.w, fleck.h).length).toBe(1);
+  });
+
+  test('Foto: Wo Text über dem Dachfirst lag, bleibt die Kante scharf', async ({ page }) => {
+    await angemeldet(page, { pro: true, grenze: 50, genutzt: 0 });
     const dlg = await ausBildDialog(page);
     const bild = await page.evaluate(() => {
+      const c = document.createElement('canvas'); c.width = 1000; c.height = 1400; const x = c.getContext('2d');
+      x.fillStyle = '#b9cfea'; x.fillRect(0, 0, 1000, 1400); x.fillStyle = '#23272e'; x.fillRect(0, 700, 1000, 700);
+      x.textBaseline = 'top'; x.fillStyle = '#d0201a'; x.font = '700 90px sans-serif'; x.fillText('HAUSVERKAUF', 100, 655, 800);
+      return c.toDataURL('image/jpeg', .93).split(',')[1];
+    });
+    const erkennung = umrechnen({ kontext: { branche: 'Immobilien', art: 'Plakat', stil: 'klar', aufbau: '' }, name: 'First', hinweis: '', hintergrund_art: 'farbe', hintergrund: '#ffffff', verlauf: '', farben: {}, elemente: [
+      { art: 'bild', links: 0, oben: 0, rechts: 1000, unten: 1400, beschreibung: 'Haus', freistellen: false, ecken: 0, feld: '' },
+      { art: 'text', links: 95, oben: 655, rechts: 905, unten: 735, text: 'HAUSVERKAUF', beispiel: '', schriftart: 'Figtree', rolle: 'titel', zeilenhoehe: 80, gewicht: 700, ausrichtung: 'left', vertikal: 'mitte', grossbuchstaben: true, drehung: 0, farbe: '#d0201a', hinterlegt: '', feld: '' },
+    ] }, 1000, 1400);
+    await page.route(FUNKTION, r => r.request().method() === 'OPTIONS' ? r.fulfill({ status: 204, headers: CORS }) : r.fulfill({ json: { erkennung, rest: 49 }, headers: CORS }));
+    await dateiWaehlen(dlg, 'first.jpg', bild);
+    await dlg.getByRole('button', { name: /^Mit KI erkennen/ }).click();
+    await expect(dlg.locator('.ab-kontext')).toContainText('Immobilien');
+    await dlg.getByRole('button', { name: 'Als Vorlage übernehmen' }).click();
+    const foto = (await letzteVorlage(page, 'First')).hoch.find((e: any) => e.typ === 'bild').bild;
+    const m = await page.evaluate(async b => {
+      const i = new Image(); i.src = b; await i.decode(); const c = document.createElement('canvas'); c.width = i.width; c.height = i.height; const x = c.getContext('2d'); x.drawImage(i, 0, 0);
+      const s = i.width / 1000, W = Math.round(820 * s), H = Math.round(160 * s), d = x.getImageData(Math.round(90 * s), Math.round(620 * s), W, H).data; let rot = 0, halb = 0;
+      for (let k = 0; k < d.length; k += 4) { if (d[k] > d[k + 1] + 60) rot++; if (d[k + 1] > 70 && d[k + 1] < 175) halb++; }
+      return { rot, halb: halb / W };
+    }, foto);
+    expect(m.rot, 'kein Rest der roten Schrift').toBe(0);
+    expect(m.halb, 'höchstens ein paar Punkte Übergang je Spalte zwischen Himmel und Dach').toBeLessThan(6);
+  });
+
+  // Selbstkontrolle: schlichtes Plakat (hier gezeichnet). nachbessern = was der Server auf die Nachbesserung antwortet.
+  const aktionErkennen = async (page: Page, erste: (roh: any) => any, nachbessern?: (roh: any) => any, zugedeckt = false) => {
+    await angemeldet(page, { pro: true, admin: true, grenze: null });
+    const dlg = await ausBildDialog(page);
+    const bild = await page.evaluate(zugedeckt => {
       const c = document.createElement('canvas'); c.width = 1600; c.height = 900; const x = c.getContext('2d');
+      // Ein Foto, das zwei Flächen fast ganz verdecken: Links ist es dunkel, rechts hell, dazwischen kann niemand wissen, was dort war.
+      if (zugedeckt) { x.fillStyle = '#101418'; x.fillRect(0, 0, 800, 900); x.fillStyle = '#f0f0f0'; x.fillRect(800, 0, 800, 900); x.fillStyle = '#c0392b'; x.fillRect(20, 20, 1560, 430); x.fillStyle = '#22303c'; x.fillRect(20, 450, 1560, 430); return c.toDataURL('image/jpeg', .93).split(',')[1]; }
       x.fillStyle = '#f4efe4'; x.fillRect(0, 0, 1600, 900); x.fillStyle = '#c0392b'; x.fillRect(0, 700, 1600, 200);
       x.textBaseline = 'top'; x.fillStyle = '#22303c'; x.font = '700 190px sans-serif'; x.fillText('SCHLUSSVERKAUF', 60, 120, 1480);
       x.fillStyle = '#ffffff'; x.font = '700 90px sans-serif'; x.fillText('Alles muss raus', 60, 755); return c.toDataURL('image/jpeg', .93).split(',')[1];
-    });
+    }, zugedeckt);
     const T = (l: number, o: number, r: number, u: number, text: string, farbe: string) => ({ art: 'text', links: l, oben: o, rechts: r, unten: u, text, beispiel: '', schriftart: 'Figtree', rolle: 'titel', zeilenhoehe: u - o, gewicht: 700, ausrichtung: 'left', vertikal: 'mitte', grossbuchstaben: false, drehung: 0, farbe, hinterlegt: '', feld: '' });
     const roh = { kontext: { branche: 'Einzelhandel', art: 'Aktionsplakat', stil: 'schlicht', aufbau: '' }, name: 'Schluss', hinweis: '', hintergrund_art: 'farbe', hintergrund: '#f4efe4', verlauf: '', farben: {}, elemente: [
       { art: 'flaeche', links: 0, oben: 700, rechts: 1600, unten: 900, fuellung: '#c0392b', ecken: 0, deckkraft: 1 }, T(60, 130, 1540, 300, 'SCHLUSSVERKAUF', '#22303c'), T(60, 760, 720, 850, 'Alles muss raus', '#ffffff')] };
@@ -733,6 +789,14 @@ test.describe('Vorlagen-Designer: Vorlage aus Bild', () => {
   test('Selbstkontrolle: gutes Ergebnis braucht keine zweite KI-Anfrage', async ({ page }) => {
     const { dlg, anfragen } = await aktionErkennen(page, r => r);
     await expect(dlg.locator('.ab-pruefung')).toHaveText(/^Selbst geprüft: (9\d|100) % Übereinstimmung mit dem Original\. KI-Kosten etwa 17 Cent\.$/);
+    expect(anfragen.length).toBe(1);
+  });
+
+  test('Selbstkontrolle: schlecht ergänztes Foto steht als Hinweis da und kostet keine Runde', async ({ page }) => {
+    const F = (oben: number, unten: number, fuellung: string) => ({ art: 'flaeche', links: 20, oben, rechts: 1580, unten, fuellung, ecken: 0, deckkraft: 1 });
+    const { dlg, anfragen } = await aktionErkennen(page, r => ({ ...r, elemente: [{ art: 'bild', links: 0, oben: 0, rechts: 1600, unten: 900, beschreibung: 'Foto', freistellen: false, ecken: 0, feld: '' }, F(20, 450, '#c0392b'), F(450, 880, '#22303c')] }), undefined, true);
+    await expect(dlg.locator('.ab-pruefung')).toContainText('An einer Stelle ist das Foto hinter Text oder QR-Code nur ungefähr ergänzt.');
+    await expect(dlg.locator('.ab-pruefung')).not.toContainText('100 %'); await expect(dlg.locator('.ab-pruefung')).not.toContainText('weichen noch ab');
     expect(anfragen.length).toBe(1);
   });
 

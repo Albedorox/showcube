@@ -124,6 +124,8 @@ function analyse(q: Quelle, erk: Erkennung) {
   const einmal = <T extends Ausschnitt | string | null>(k: string, f: () => T): T => { if (!g.teile.has(k)) g.teile.set(k, f()); return g.teile.get(k) as T; };
   return { a: g.a, einmal };
 }
+/** Stellen, an denen das Foto hinter Text oder QR-Code nur ungefähr ergänzt ist. Bekannt, sobald die Vorlage einmal gebaut wurde. */
+export const fleckenVon = (erk: Erkennung): Kasten[] => gemerkt.get(erk)?.a.flecken || [];
 
 let messCtx: CanvasRenderingContext2D = null;
 /** Breite der längsten Zeile und Höhe über/unter der Grundlinie bei 100 px Schriftgröße. */
