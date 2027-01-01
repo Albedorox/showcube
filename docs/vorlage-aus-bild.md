@@ -85,7 +85,7 @@ die genauen Kanten sucht danach der Browser im Bild. Das kostet keine weitere An
   gleichen die Lücken und randlose Fotos aus: Texte, Logos und Motive behalten Form und Abstand, ein Foto am Rand wird etwas
   beschnitten statt verkleinert, und Überschriften bleiben in ihrem Balken. Ist das Bild so voll, dass dafür kein Platz ist
   (Speisekarte), wird gleichmäßig verteilt. Den Zeilenabstand übernimmt der Text aus dem Original.
-- **Bildanalyse im Browser:** `designer/bild-ebenen.ts`, ohne KI, dauert etwa eine Sekunde:
+- **Bildanalyse im Browser:** `designer/bild-ebenen.ts`, ohne KI, dauert ein bis drei Sekunden:
   1. Farbe des Hintergrunds an jeder Stelle schätzen (auch mit Verlauf und dunklen Rändern).
   2. Zusammenhängende Teile finden, die sich davon abheben, und dem passenden Element zuordnen. Daraus kommen die echten
      Kanten von Texten und Motiven.
@@ -93,7 +93,9 @@ die genauen Kanten sucht danach der Browser im Bild. Das kostet keine weitere An
   4. Leeren Hintergrund bauen: bei Tafel, Papier oder Holz mit derselben Struktur, bei einem Foto mit aufgefüllten Stellen,
      bei einer Farbe oder einem Verlauf reicht die Einstellung der Folie.
   5. Fotos säubern: Balken, Texte, QR-Codes, Logos und Klemmen, die auf einem Foto liegen, werden daraus entfernt. Kleine
-     Stellen werden weich aufgefüllt, große mit passenden Stücken aus der Umgebung.
+     Stellen auf ruhigem Grund werden weich aufgefüllt. Große Stellen und solche über einer Kante (Dachfirst, Fensterrahmen)
+     bekommen passende Stücke aus dem Foto, aber nur aus der nächsten Nähe: Hinter einem QR-Code an der Hauswand geht die
+     Wand weiter, dort landen keine Dachziegel.
 
 ## Selbstkontrolle
 
@@ -114,6 +116,11 @@ Nach jeder Erkennung mit KI prüft ShowCube das Ergebnis, bevor du es siehst:
 
 Unter dem Ergebnis steht, was herauskam („Selbst geprüft: 96 % Übereinstimmung mit dem Original, 1-mal nachgebessert“).
 Admins sehen dort auch die Kosten und warum ein Nachbessern nicht ging. Geht dabei etwas schief, bleibt das erste Ergebnis.
+
+**Aufgefüllte Stellen im Foto** liegen beim Vergleich unter dem Text oder dem QR-Code und fallen dort nicht auf. Darum werden
+sie eigens geprüft: Jedes kleine Feld muss in seiner Umgebung ein ähnliches finden. Findet es keins, ist es ein Fleck oder ein
+fremdes Muster. Das kostet pro Stelle 5 Punkte (höchstens 15), und unter dem Ergebnis steht ein Hinweis. Eine KI-Runde löst
+es nicht aus, denn die KI ändert nur Elemente und malt keine Fotos.
 
 Dazu kommt eine Prüfung der Aufteilung, ebenfalls ohne KI: Rutscht beim Anpassen an den Bildschirm ein Text aus seiner Fläche
 oder überdecken sich zwei Ebenen neu, kommt das Original im Ganzen in die Mitte, statt gestreckt zu werden (`designer/aufteilung.ts`).
@@ -165,7 +172,8 @@ on conflict (betrieb_id) do update set stufe = 'pro';
 
 Eine Analyse mit Claude Opus 5.6 braucht grob 7.000 bis 10.000 Tokens Eingabe (Bild in hoher Auflösung und Anleitung) und
 4.000 bis 10.000 Tokens Ausgabe (mit Nachdenken). Bei 4 $ pro Million Eingabe und 20 $ pro Million Ausgabe sind das etwa
-**11 bis 24 Cent**, geschätzt, bis echte Werte vorliegen. Mit Claude Sonnet 5.6 etwa die Hälfte. Muss die KI
+**11 bis 24 Cent**, geschätzt. Der erste echte Wert liegt darunter: das Maklerplakat mit Selbstkontrolle und ohne
+Nachbesserung brauchte 12.360 Tokens Eingabe und 2.470 Tokens Ausgabe, knapp **10 Cent**. Mit Claude Sonnet 5.6 etwa die Hälfte. Muss die KI
 nachbessern, kommen pro Runde geschätzt 8 bis 15 Cent dazu, zusammen nie mehr als 50 Cent (`KI_GRENZE_CENT`). Wer was
 verbraucht, steht in `ki_analysen` (Spalten `tokens_ein`, `tokens_aus`, `kosten_cent`, `runden`). 50 Analysen im Monat
 kosten also meist höchstens etwa 12 €, im ungünstigsten Fall 25 €.
@@ -176,9 +184,10 @@ kosten also meist höchstens etwa 12 €, im ungünstigsten Fall 25 €.
   hat, lädt sie in der Marke als eigene Datei hoch und wählt „Schriften der Marke“.
 - Freistellen geht auf einfarbigem Grund, Verlauf, Tafel, Papier oder Holz. Liegt ein Motiv auf einem Foto, bleibt es
   rechteckig im Hintergrund oder wird rechteckig ausgeschnitten. Dafür bräuchte es einen eigenen Dienst zum Freistellen.
-- Wo Texte und Formen auf einem Foto lagen, ist das Foto nachgebaut. Auf Himmel, Wand oder Wiese sieht man das kaum, auf
-  feinen Kanten (Dachfirst, Fenster) bleiben kleine Unsauberkeiten. Meist liegt dort wieder der neue Text. Saubere Retusche
-  bräuchte eine Bild-KI.
+- Wo Texte und Formen auf einem Foto lagen, ist das Foto nachgebaut. Auf Himmel, Wand, Wiese oder
+  an einem Dachfirst sieht man das kaum. Was hinter einer großen Fläche wirklich war (ein Fenster hinter dem QR-Code), kann der
+  Browser nicht wissen, dort geht nur die Umgebung weiter. Wer den QR-Code löscht, sieht an der Stelle eine ruhige Wand.
+  Echte Retusche bräuchte eine Bild-KI.
 - Wasserzeichen von Bildagenturen werden erkannt und gemeldet, aber nicht entfernt: Das Bild braucht dann eine Lizenz.
 - Logos: Hat die Marke ein Logo, wird das erkannte Logo zur Logo-Ebene (zeigt das Markenlogo), sonst wird es ausgeschnitten.
 - PDF fehlt noch.

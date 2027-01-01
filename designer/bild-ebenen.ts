@@ -41,10 +41,10 @@ function auffuellen(farbe: Float32Array, gew: Float32Array, w: number, h: number
 }
 // Große Lücken mit dem Muster der Umgebung füllen: Für jede Stelle im Loch wird ein ähnlicher Ausschnitt außerhalb gesucht
 // („PatchMatch“), erst sehr klein, dann feiner. Zum Schluss kommen die Bildpunkte aus dem Original in voller Auflösung.
-function musterFuellen(d: Uint8ClampedArray, loch: Uint8Array, W: number, H: number) {
+function musterFuellen(d: Uint8ClampedArray, loch: Uint8Array, W: number, H: number, fein = 300) {
   const P = 3; let zz = 11; const zufall = () => (zz = (zz * 16807) % 2147483647) / 2147483647;
   let qx: Int16Array = null, qy: Int16Array = null, vw = 0, vh = 0;
-  const stufen: number[] = []; for (let k = Math.min(300, Math.max(W, H)); k >= 36; k /= 2) stufen.unshift(k);
+  const stufen: number[] = []; for (let k = Math.min(fein, Math.max(W, H)); k >= 36; k /= 2) stufen.unshift(k);
   for (const kante of stufen) {
     const s = kante / Math.max(W, H), w = Math.max(8, Math.round(W * s)), h = Math.max(8, Math.round(H * s)), f = new Float32Array(w * h * 3), m = new Uint8Array(w * h), n = new Uint32Array(w * h);
     for (let y = 0; y < H; y++) { const b = Math.min(h - 1, (y * h / H) | 0); for (let x = 0; x < W; x++) { const j = b * w + Math.min(w - 1, (x * w / W) | 0), i = y * W + x; if (loch[i]) m[j] = 1; n[j]++; for (let c = 0; c < 3; c++) f[j * 3 + c] += d[i * 4 + c]; } }
@@ -99,6 +99,35 @@ function musterFuellen(d: Uint8ClampedArray, loch: Uint8Array, W: number, H: num
   }
   d.set(out);
 }
+/** Füllt die Stellen in ziel mit Muster, jede für sich und nur aus ihrer Nähe: Hinter einem QR-Code an der Hauswand sollen keine Dachziegel stehen. */
+export function flicken(d: Uint8ClampedArray, loch: Uint8Array, ziel: Uint8Array, w: number, h: number) {
+  const I = inseln(weiten(ziel, w, h, 6), w, h);
+  for (let k = 1; k < I.liste.length; k++) {
+    const s = I.liste[k], bw = s.x1 - s.x0, bh = s.y1 - s.y0, r = Math.round(klemme(Math.max(Math.min(bw, bh) * 1.1, 40), 40, Math.max(w, h) / 3));
+    const x0 = Math.max(0, s.x0 - r), y0 = Math.max(0, s.y0 - r), W = Math.min(w, s.x1 + r + 1) - x0, H = Math.min(h, s.y1 + r + 1) - y0, a = new Uint8ClampedArray(W * H * 4), l = new Uint8Array(W * H);
+    for (let y = 0; y < H; y++) { const i = (y + y0) * w + x0; a.set(d.subarray(i * 4, (i + W) * 4), y * W * 4); l.set(loch.subarray(i, i + W), y * W); }
+    musterFuellen(a, l, W, H, 220);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = (y + y0) * w + x + x0, j = (y * W + x) * 4; if (ziel[i] && I.nr[i] === k) for (let c = 0; c < 3; c++) d[i * 4 + c] = a[j + c]; }
+  }
+}
+/** Wie gut passt eine aufgefüllte Stelle in ihre Umgebung? Jedes kleine Feld sucht ringsum das ähnlichste (Farbe und Unruhe). Findet es keins, ist es
+ *  ein Fleck oder ein fremdes Muster. Ergebnis: die Stellen, an denen mehr als 8 % der Felder nirgends hingehören. */
+export function flecken(d: Uint8ClampedArray, loch: Uint8Array, ziel: Uint8Array, w: number, h: number) {
+  const F = 8, n = Math.floor(w / F), m = Math.floor(h / F), f = new Float32Array(n * m * 4), voll = new Float32Array(n * m), I = inseln(weiten(ziel, w, h, 6), w, h);
+  for (let j = 0; j < m; j++) for (let i = 0; i < n; i++) {
+    let r = 0, g = 0, b = 0, l = 0, q = 0, z = 0; const k = j * n + i;
+    for (let y = j * F; y < (j + 1) * F; y++) for (let x = i * F; x < (i + 1) * F; x++) { const o = y * w + x, p = o * 4, hell = d[p] * .3 + d[p + 1] * .59 + d[p + 2] * .11; r += d[p]; g += d[p + 1]; b += d[p + 2]; l += hell; q += hell * hell; z += loch[o]; }
+    const a = F * F; f.set([r / a, g / a, b / a, Math.sqrt(Math.max(0, q / a - (l / a) ** 2))], k * 4); voll[k] = z / a;
+  }
+  return I.liste.slice(1).filter((s, nr) => {
+    const r = Math.max(48, Math.min(s.x1 - s.x0, s.y1 - s.y0) * .6), i0 = Math.max(0, Math.floor((s.x0 - r) / F)), i1 = Math.min(n - 1, Math.ceil((s.x1 + r) / F)), j0 = Math.max(0, Math.floor((s.y0 - r) / F)), j1 = Math.min(m - 1, Math.ceil((s.y1 + r) / F));
+    const rand: number[] = [], drin: number[] = [];
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const k = j * n + i; if (voll[k] === 0) rand.push(k); else if (voll[k] > .6 && I.nr[(j * F + 4) * w + i * F + 4] === nr + 1) drin.push(k); }
+    let fremd = 0;
+    for (const k of drin) { const p = k * 4; let best = Infinity; for (const o of rand) { const q = o * 4, ab = Math.hypot(f[p] - f[q], f[p + 1] - f[q + 1], f[p + 2] - f[q + 2]) + 1.5 * Math.abs(f[p + 3] - f[q + 3]); if (ab < best) best = ab; } if (best > 22) fremd++; }
+    return fremd > 3 && fremd > drin.length * .08;
+  });
+}
 let messCtx: CanvasRenderingContext2D = null;
 /** Von wo bis wo jede Zeile eines geraden Textes in seinem Kasten (Breite bw) etwa reicht, oder null, wenn das nicht abzuschätzen ist. */
 function zeilenBereiche(t: RohEl, bw: number, dicke: number): [number, number][] | null {
@@ -142,6 +171,7 @@ export class BildAnalyse {
   private nr: Int32Array = null; private liste: Insel[] = [];
   private besitzer: Int32Array = null;        // Insel → Index des Elements, -1 = gehört zu keinem
   private els: RohEl[];
+  readonly flecken: Kasten[] = [];            // Stellen, an denen sich das Foto nicht sauber auffüllen ließ (Prozent)
 
   constructor(q: Quelle, private erk: Erkennung) {
     const s = Math.min(1, KANTE / Math.max(q.cv.width, q.cv.height));
@@ -387,9 +417,27 @@ export class BildAnalyse {
     for (let i = 0; i < loch.length; i++) { farbe[i * 3] = d[i * 4]; farbe[i * 3 + 1] = d[i * 4 + 1]; farbe[i * 3 + 2] = d[i * 4 + 2]; gew[i] = !loch[i] && d[i * 4 + 3] > 200 ? 1 : 0; }
     auffuellen(farbe, gew, w, h);
     for (let i = 0; i < loch.length; i++) if (loch[i] && d[i * 4 + 3]) for (let z = 0; z < 3; z++) d[i * 4 + z] = farbe[i * 3 + z];
-    // Unter großen Formen (Balken, QR-Code) fiele ein weicher Fleck auf. Dort die Umgebung mit ihrem Muster fortsetzen.
-    if (grossN > 200 && grossN < w * h * .5) musterFuellen(d, gross, w, h);
+    // Unter großen Formen (Balken, QR-Code) und an Kanten (Dachfirst) fiele ein weicher Fleck auf. Dort die Umgebung mit ihrem Muster fortsetzen.
+    this.kantenDazu(d, loch, gross, w, h);
+    flicken(d, loch, gross, w, h);
+    for (const s of flecken(d, loch, gross, w, h)) {
+      const f = { x: (s.x0 + ox) / this.W * 100, y: (s.y0 + oy) / this.H * 100, w: (s.x1 - s.x0 + 1) / this.W * 100, h: (s.y1 - s.y0 + 1) / this.H * 100 };
+      if (!this.flecken.some(a => a.x < f.x + f.w && f.x < a.x + a.w && a.y < f.y + f.h && f.y < a.y + a.h)) this.flecken.push(f);
+    }
     c.putImageData(img, 0, 0);
+  }
+
+  /** Wo weich aufgefüllte Buchstaben über einer Kante lagen (Dachfirst, Fensterrahmen), lieber mit Muster füllen. Erkennbar am großen Helligkeitssprung ringsum. */
+  private kantenDazu(d: Uint8ClampedArray, loch: Uint8Array, gross: Uint8Array, w: number, h: number) {
+    const F = 16, n = Math.ceil(w / F), m = Math.ceil(h / F), min = new Float32Array(n * m).fill(255), max = new Float32Array(n * m), da = new Uint8Array(n * m), hart = new Uint8Array(n * m), spanne = new Float32Array(n * m), offen: number[] = [];
+    for (let y = 0; y < h; y += 2) for (let x = 0; x < w; x += 2) { const i = y * w + x, k = ((y / F) | 0) * n + ((x / F) | 0), l = d[i * 4] * .3 + d[i * 4 + 1] * .59 + d[i * 4 + 2] * .11; if (l < min[k]) min[k] = l; if (l > max[k]) max[k] = l; if (loch[i]) da[k] = 1; }
+    for (let j = 0; j < m; j++) for (let i = 0; i < n; i++) if (da[j * n + i]) {
+      let a = 255, b = 0; for (let v = Math.max(0, j - 1); v <= Math.min(m - 1, j + 1); v++) for (let u = Math.max(0, i - 1); u <= Math.min(n - 1, i + 1); u++) { a = Math.min(a, min[v * n + u]); b = Math.max(b, max[v * n + u]); }
+      spanne[j * n + i] = b - a; if (b - a > 70) { hart[j * n + i] = 1; offen.push(j * n + i); }
+    }
+    // Der weiche Verlauf reicht weiter als der harte Sprung: von dort aus mitnehmen, bis es ringsum glatt ist.
+    while (offen.length) { const k = offen.pop(), i = k % n, j = (k / n) | 0; for (const [u, v] of [[i - 1, j], [i + 1, j], [i, j - 1], [i, j + 1]]) { const q = v * n + u; if (u >= 0 && v >= 0 && u < n && v < m && da[q] && !hart[q] && spanne[q] > 24) { hart[q] = 1; offen.push(q); } } }
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = y * w + x; if (loch[i] && hart[((y / F) | 0) * n + ((x / F) | 0)]) gross[i] = 1; }
   }
 
   /** Der Hintergrund ohne Inhalt: bei Struktur (Tafel, Papier, Holz) und bei Fotos ein Bild, sonst null (Farbe genügt). */

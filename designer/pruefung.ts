@@ -3,7 +3,7 @@
 // Dafür wird die Erkennung in den Maßen des Originals nachgebaut und mit ihm verglichen. Andere Schriften verschieben
 // Buchstaben immer ein wenig. Verglichen werden darum nicht Bildpunkte, sondern kleine Felder: mittlere Farbe und wie viel
 // darin los ist. Fehlt ein Element, sitzt es falsch oder hat es die falsche Farbe, fallen mehrere Felder nebeneinander auf.
-import { kiNachbessern, vorlageAusErkennung, STANDARD, type Erkennung, type KiAntwort, type Quelle } from './aus-bild';
+import { fleckenVon, kiNachbessern, vorlageAusErkennung, STANDARD, type Erkennung, type KiAntwort, type Quelle } from './aus-bild';
 import { bilderLaden, drawDesign } from '../shared/design';
 import type { Marke } from '../shared/marke';
 import type { Kasten } from './bild-ebenen';
@@ -14,7 +14,7 @@ import type { Kasten } from './bild-ebenen';
 export const GUT = 89;
 export const RUNDEN = 2;   // höchstens so oft nachbessern, die Edge Function begrenzt zusätzlich (MAX_RUNDEN und Kosten)
 export interface Befund extends Kasten { anteil: number }
-export interface Pruefung { note: number; befunde: Befund[]; nachbau: HTMLCanvasElement }
+export interface Pruefung { note: number; befunde: Befund[]; nachbau: HTMLCanvasElement; flecken: number }
 
 const LANG = 480, FELD = 12;   // verglichen wird mit 480 Punkten an der langen Seite, in Feldern von 12 × 12
 function felder(bild: CanvasImageSource, w: number, h: number) {
@@ -79,10 +79,11 @@ export async function pruefen(erk: Erkennung, q: Quelle, m: Marke, daten: (m: Ma
   const s = 1280 / Math.max(q.breite, q.hoehe), nachbau = document.createElement('canvas'); nachbau.width = Math.round(q.breite * s); nachbau.height = Math.round(q.hoehe * s);
   drawDesign(nachbau.getContext('2d'), nachbau.width, nachbau.height, daten(ohneLogo), 99, { ...vorlage, hoch: null });
   return { ...vergleichen(q.cv, nachbau, q.breite, q.hoehe, erk.elemente.filter(e => e.art === 'entfernen'),
-    erk.elemente.filter(e => e.art === 'text').map(e => ({ x: e.x, y: e.y, w: e.w, h: e.h, zeile: e.zeilenhoehe || e.h }))), nachbau };
+    erk.elemente.filter(e => e.art === 'text').map(e => ({ x: e.x, y: e.y, w: e.w, h: e.h, zeile: e.zeilenhoehe || e.h }))), nachbau, flecken: fleckenVon(erk).length };
 }
 
-export interface Kontrolle { antwort: KiAntwort; note: number; runden: number; grund?: string }
+/** flecken = schlecht aufgefüllte Stellen im Foto. Sie drücken die Note, lösen aber keine Runde aus: Daran kann die KI nichts ändern, sie schickt nur Elemente. */
+export interface Kontrolle { antwort: KiAntwort; note: number; flecken: number; runden: number; grund?: string }
 /** Prüfen, bei Auffälligkeiten nachbessern lassen, wieder prüfen. Die beste Fassung gewinnt, ob die KI ihr Ergebnis gut findet, zählt nicht. */
 export async function selbstkontrolle(q: Quelle, start: KiAntwort, m: Marke, daten: (m: Marke) => any, melde: (runde: number) => void): Promise<Kontrolle> {
   let beste = start, p = await pruefen(start.erkennung, q, m, daten), runden = 0, grund: string;
@@ -97,5 +98,5 @@ export async function selbstkontrolle(q: Quelle, start: KiAntwort, m: Marke, dat
     beste = a; p = neu; runden++;
     if (plus < 2) break;   // kaum besser: noch eine Runde lohnt nicht
   }
-  return { antwort: beste, note: p.note, runden, grund };
+  return { antwort: beste, note: Math.max(0, p.note - Math.min(15, p.flecken * 5)), flecken: p.flecken, runden, grund };
 }
