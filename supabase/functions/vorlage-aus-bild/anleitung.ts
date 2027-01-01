@@ -32,6 +32,18 @@ const objekt = (properties: Record<string, unknown>) => ({ type: 'object', addit
 const kasten = { links: int, oben: int, rechts: int, unten: int };
 const schrift = wahl(...Object.keys(SCHRIFT_HILFE)), farbe = mit(str, '#rrggbb'), feld = mit(str, 'Name des Feldes oder ""');
 
+/** Ein Element, je nach Art mit eigenen Feldern. vorab = Felder, die bei jeder Art davor stehen (Nachbesserung). */
+const elementArten = (vorab: Record<string, unknown>) => [
+  objekt({ ...vorab, art: wahl('text'), ...kasten, text: str, beispiel: str, schriftart: schrift, rolle: wahl('titel', 'text'), zeilenhoehe: int, gewicht: int,
+    ausrichtung: wahl('left', 'center', 'right'), vertikal: wahl('oben', 'mitte', 'unten'), grossbuchstaben: bool, drehung: num, farbe, hinterlegt: mit(str, '#rrggbb oder ""'), feld }),
+  objekt({ ...vorab, art: wahl('liste'), ...kasten, zeilen: { type: 'array', items: objekt({ name: str, preis: str, info: str, beispiel: str }) },
+    schriftart: schrift, preisschrift: schrift, zeilenhoehe: int, gewicht: int, grossbuchstaben: bool, punkte: bool, farbe, feld }),
+  objekt({ ...vorab, art: wahl('bild', 'logo'), ...kasten, beschreibung: str, freistellen: bool, ecken: int, feld }),
+  objekt({ ...vorab, art: wahl('linien', 'entfernen'), ...kasten, beschreibung: str }),
+  objekt({ ...vorab, art: wahl('flaeche', 'kreis'), ...kasten, fuellung: farbe, ecken: int, deckkraft: num }),
+  objekt({ ...vorab, art: wahl('qr'), ...kasten, text: str, farbe, fuellung: farbe, feld }),
+];
+
 export const SCHEMA = objekt({
   kontext: objekt({
     branche: mit(str, 'Branche, z. B. „Gastronomie“, „Immobilien“, „Friseur“'),
@@ -48,16 +60,7 @@ export const SCHEMA = objekt({
   elemente: {
     type: 'array',
     description: 'Von hinten nach vorn',
-    items: { anyOf: [
-      objekt({ art: wahl('text'), ...kasten, text: str, beispiel: str, schriftart: schrift, rolle: wahl('titel', 'text'), zeilenhoehe: int, gewicht: int,
-        ausrichtung: wahl('left', 'center', 'right'), vertikal: wahl('oben', 'mitte', 'unten'), grossbuchstaben: bool, drehung: num, farbe, hinterlegt: mit(str, '#rrggbb oder ""'), feld }),
-      objekt({ art: wahl('liste'), ...kasten, zeilen: { type: 'array', items: objekt({ name: str, preis: str, info: str, beispiel: str }) },
-        schriftart: schrift, preisschrift: schrift, zeilenhoehe: int, gewicht: int, grossbuchstaben: bool, punkte: bool, farbe, feld }),
-      objekt({ art: wahl('bild', 'logo'), ...kasten, beschreibung: str, freistellen: bool, ecken: int, feld }),
-      objekt({ art: wahl('linien', 'entfernen'), ...kasten, beschreibung: str }),
-      objekt({ art: wahl('flaeche', 'kreis'), ...kasten, fuellung: farbe, ecken: int, deckkraft: num }),
-      objekt({ art: wahl('qr'), ...kasten, text: str, farbe, fuellung: farbe, feld }),
-    ] },
+    items: { anyOf: elementArten({}) },
   },
 });
 
@@ -116,4 +119,47 @@ export function umrechnen(a: any, breite: number, hoehe: number) {
       return el;
     }),
   };
+}
+
+// ---------- Selbstkontrolle ----------
+// Der Designer hat die Antwort nachgebaut und mit dem Original verglichen. Weicht etwas ab, sieht die KI beide Bilder und
+// ändert nur, was nicht stimmt. Das ist kürzer, schneller und billiger als eine neue Analyse.
+export const KORREKTUR_SCHEMA = objekt({
+  befund: mit(str, 'Ein, zwei Sätze: was im Nachbau nicht stimmt'),
+  hintergrund_art: wahl('farbe', 'verlauf', 'struktur', 'foto'),
+  hintergrund: mit(str, '#rrggbb'),
+  verlauf: mit(str, '#rrggbb oder ""'),
+  loeschen: { type: 'array', description: 'Nummern der Elemente, die weg sollen', items: int },
+  elemente: {
+    type: 'array', description: 'Nur geänderte und neue Elemente, jedes vollständig',
+    items: { anyOf: elementArten({ nr: mit(int, 'Nummer des Elements, das ersetzt wird, 0 = neues Element'), ueber: mit(int, 'Nur bei neuen: liegt direkt über dem Element mit dieser Nummer, 0 = ganz hinten') }) },
+  },
+});
+
+// deno-lint-ignore no-explicit-any
+type Roh = any;
+/** Auftrag für eine Nachbesserung. stellen = Kästen in Pixeln des Originals, an denen der Vergleich abweicht. */
+export const korrekturAuftrag = (breite: number, hoehe: number, roh: Roh, stellen: number[][]) => `Bild 1 ist das Original (${breite} × ${hoehe} Pixel). Bild 2 ist der Nachbau aus deiner ersten Analyse, im selben Ausschnitt, nur kleiner. Vergleiche beide und bessere nach.
+
+Die erste Analyse, von hinten nach vorn nummeriert:
+${JSON.stringify({ hintergrund_art: roh.hintergrund_art, hintergrund: roh.hintergrund, verlauf: roh.verlauf })}
+${roh.elemente.map((e: Roh, i: number) => `${i + 1}: ${JSON.stringify(e)}`).join('\n')}
+
+Eine Messung fand an diesen Stellen Unterschiede (links, oben, rechts, unten in Pixeln von Bild 1, die größten zuerst):
+${stellen.map(s => '- ' + s.join(', ')).join('\n') || '- keine einzelne Stelle, nur insgesamt'}
+
+Prüfe zuerst diese Stellen, dann das ganze Bild: Fehlt etwas? Sitzt etwas falsch, ist es zu groß oder zu klein? Stimmen Farbe, Art und Reihenfolge? Steht etwas doppelt da?
+Ändere nur, was im Nachbau sichtbar falsch ist, und gib nur diese Elemente zurück, vollständig und mit Koordinaten in Pixeln von Bild 1. Etwas andere Buchstabenformen sind normal, weil nur ähnliche Schriften verfügbar sind. Auch weiche Stellen im Foto, wo Text lag, und fehlende Wasserzeichen sind kein Fehler. Stimmt alles, lass loeschen und elemente leer und wiederhole die Werte des Hintergrunds.`;
+
+/** Baut die Nachbesserung in die erste Antwort ein. geaendert = ob überhaupt etwas anders ist. */
+export function korrigieren(roh: Roh, k: Roh): { roh: Roh; geaendert: boolean } {
+  const n = roh.elemente.length, weg = new Set<number>(k.loeschen), ersatz = new Map<number, Roh>(), neu = new Map<number, Roh[]>();
+  for (const { nr, ueber, ...e } of k.elemente) {
+    if (nr >= 1 && nr <= n) ersatz.set(nr, e);
+    else { const u = Math.max(0, Math.min(n, ueber || 0)); neu.set(u, [...(neu.get(u) || []), e]); }
+  }
+  const elemente = [...(neu.get(0) || [])];
+  roh.elemente.forEach((e: Roh, i: number) => { if (ersatz.has(i + 1)) elemente.push(ersatz.get(i + 1)); else if (!weg.has(i + 1)) elemente.push(e); elemente.push(...(neu.get(i + 1) || [])); });
+  const r = { ...roh, hintergrund_art: k.hintergrund_art, hintergrund: k.hintergrund, verlauf: k.verlauf, elemente };
+  return { roh: r, geaendert: JSON.stringify(r) !== JSON.stringify({ ...roh, hintergrund_art: roh.hintergrund_art, hintergrund: roh.hintergrund, verlauf: roh.verlauf, elemente: roh.elemente }) };
 }

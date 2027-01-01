@@ -2,7 +2,9 @@
 import { test, expect, nurLinux, erwarteAufLeinwand, slideshowOeffnen, uhrAnhalten, uhrVor, JETZT } from './hilfen';
 import type { Locator, Page } from '@playwright/test';
 import tafelAntwort from './dateien/ki-antwort-tafel.json' with { type: 'json' };
-import { SCHRIFT_HILFE, SCHEMA, umrechnen } from '../supabase/functions/vorlage-aus-bild/anleitung';
+import { SCHRIFT_HILFE, SCHEMA, korrigieren, umrechnen } from '../supabase/functions/vorlage-aus-bild/anleitung';
+import { verrutscht } from '../designer/aufteilung';
+import { eingabe, kosten, maxAntwort } from '../supabase/functions/vorlage-aus-bild/kosten';
 
 const vorlagen = async (page: Page) => {
   await page.goto('release/designer.html');
@@ -698,6 +700,84 @@ test.describe('Vorlagen-Designer: Vorlage aus Bild', () => {
     const a = await lagen(); expect(a[1].x, 'Folgezeile steht unter dem Text, nicht unter dem Punkt').toBeCloseTo(a[0].x, 0);
     await page.getByLabel('Zeilenabstand').fill('1.6'); await page.getByLabel('Zeilenabstand').press('Tab');
     await expect.poll(async () => { const b = await lagen(); return (b[1].y - b[0].y) / (a[1].y - a[0].y); }).toBeGreaterThan(1.2);
+  });
+
+  // Selbstkontrolle: schlichtes Plakat (hier gezeichnet). nachbessern = was der Server auf die Nachbesserung antwortet.
+  const aktionErkennen = async (page: Page, erste: (roh: any) => any, nachbessern?: (roh: any) => any) => {
+    await angemeldet(page, { pro: true, admin: true, grenze: null });
+    const dlg = await ausBildDialog(page);
+    const bild = await page.evaluate(() => {
+      const c = document.createElement('canvas'); c.width = 1600; c.height = 900; const x = c.getContext('2d');
+      x.fillStyle = '#f4efe4'; x.fillRect(0, 0, 1600, 900); x.fillStyle = '#c0392b'; x.fillRect(0, 700, 1600, 200);
+      x.textBaseline = 'top'; x.fillStyle = '#22303c'; x.font = '700 190px sans-serif'; x.fillText('SCHLUSSVERKAUF', 60, 120, 1480);
+      x.fillStyle = '#ffffff'; x.font = '700 90px sans-serif'; x.fillText('Alles muss raus', 60, 755); return c.toDataURL('image/jpeg', .93).split(',')[1];
+    });
+    const T = (l: number, o: number, r: number, u: number, text: string, farbe: string) => ({ art: 'text', links: l, oben: o, rechts: r, unten: u, text, beispiel: '', schriftart: 'Figtree', rolle: 'titel', zeilenhoehe: u - o, gewicht: 700, ausrichtung: 'left', vertikal: 'mitte', grossbuchstaben: false, drehung: 0, farbe, hinterlegt: '', feld: '' });
+    const roh = { kontext: { branche: 'Einzelhandel', art: 'Aktionsplakat', stil: 'schlicht', aufbau: '' }, name: 'Schluss', hinweis: '', hintergrund_art: 'farbe', hintergrund: '#f4efe4', verlauf: '', farben: {}, elemente: [
+      { art: 'flaeche', links: 0, oben: 700, rechts: 1600, unten: 900, fuellung: '#c0392b', ecken: 0, deckkraft: 1 }, T(60, 130, 1540, 300, 'SCHLUSSVERKAUF', '#22303c'), T(60, 760, 720, 850, 'Alles muss raus', '#ffffff')] };
+    const anfragen: any[] = [], zeig = (r: any) => umrechnen(structuredClone(r), 1600, 900), eins = erste(structuredClone(roh));
+    await page.route(FUNKTION, async r => {
+      if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers: CORS });
+      const a = r.request().postDataJSON(); anfragen.push(a);
+      if (!a.korrektur) return r.fulfill({ json: { erkennung: zeig(eins), roh: eins, analyse: 'a-1', kosten: 17.4, rest: null }, headers: CORS });
+      const k = nachbessern?.(structuredClone(roh)); if (!k) return r.fulfill({ status: 502, json: { fehler: 'KI_FEHLER', text: 'Nachbessern ging nicht: Test' }, headers: CORS });
+      return r.fulfill({ json: { erkennung: zeig(k), roh: k, geaendert: true, kosten: 17.4 + 8 * (anfragen.length - 1) }, headers: CORS });
+    });
+    await dateiWaehlen(dlg, 'aktion.jpg', bild);
+    await dlg.getByRole('button', { name: /^Mit KI erkennen/ }).click();
+    await expect(dlg.locator('.ab-pruefung')).toBeVisible();
+    return { dlg, anfragen };
+  };
+  const ohneTitel = (r: any) => ({ ...r, elemente: r.elemente.filter((e: any) => e.text !== 'SCHLUSSVERKAUF') });
+
+  test('Selbstkontrolle: gutes Ergebnis braucht keine zweite KI-Anfrage', async ({ page }) => {
+    const { dlg, anfragen } = await aktionErkennen(page, r => r);
+    await expect(dlg.locator('.ab-pruefung')).toHaveText(/^Selbst geprüft: (9\d|100) % Übereinstimmung mit dem Original\. KI-Kosten etwa 17 Cent\.$/);
+    expect(anfragen.length).toBe(1);
+  });
+
+  test('Selbstkontrolle: fehlt die Überschrift, bessert die KI genau dort nach', async ({ page }) => {
+    const { dlg, anfragen } = await aktionErkennen(page, ohneTitel, r => r);
+    await expect(dlg.locator('.ab-pruefung')).toContainText('1-mal nachgebessert'); await expect(dlg.locator('.ab-pruefung')).toContainText('KI-Kosten etwa 25 Cent');
+    expect(anfragen.length, 'nach der guten Runde ist Schluss').toBe(2);
+    // Die KI bekommt das Original, den Nachbau, ihre erste Antwort und die Stelle, an der etwas fehlt (Überschrift: 60 bis 1540 von 1600, im gesendeten Bild größer).
+    const { korrektur: k, bild, breite } = anfragen[1], s = breite / 1600;
+    expect(bild).toBe(anfragen[0].bild); expect(k.analyse).toBe('a-1'); expect(k.roh.elemente.length).toBe(2); expect(k.nachbau.length).toBeGreaterThan(5000);
+    const [l, o, r, u] = k.stellen[0]; expect(l / s).toBeLessThan(150); expect(r / s).toBeGreaterThan(1400); expect(o / s).toBeGreaterThan(60); expect(u / s).toBeLessThan(380);
+    await dlg.getByRole('button', { name: 'Als Vorlage übernehmen' }).click();
+    expect((await letzteVorlage(page, 'Schluss')).quer.map((e: any) => e.text || e.typ)).toEqual(['form', 'SCHLUSSVERKAUF', 'Alles muss raus']);
+  });
+
+  test('Selbstkontrolle: bringt die Runde nichts, ist Schluss und das bessere Ergebnis bleibt', async ({ page }) => {
+    const { dlg, anfragen } = await aktionErkennen(page, ohneTitel, r => ({ ...r, hintergrund: '#101010', elemente: [] }));
+    await expect(dlg.locator('.ab-pruefung')).toContainText('Einige Stellen weichen noch ab'); await expect(dlg.locator('.ab-pruefung')).not.toContainText('nachgebessert');
+    expect(anfragen.length).toBe(2);
+    await dlg.getByRole('button', { name: 'Als Vorlage übernehmen' }).click();
+    expect((await letzteVorlage(page, 'Schluss')).quer.map((e: any) => e.text || e.typ)).toEqual(['form', 'Alles muss raus']);
+  });
+
+  test('Selbstkontrolle: geht das Nachbessern schief, bleibt das erste Ergebnis', async ({ page }) => {
+    const { dlg, anfragen } = await aktionErkennen(page, ohneTitel);
+    await expect(dlg.locator('.ab-ergebnis')).toContainText('2 Ebenen'); await expect(dlg.getByRole('alert')).toHaveCount(0);
+    expect(anfragen.length).toBe(2);
+  });
+
+  test('Aufteilung: rutscht ein Text aus seiner Fläche oder auf einen anderen, fällt das auf', () => {
+    const el = (id: string, typ: string, x: number, y: number, w: number, h: number) => ({ id, typ, x, y, w, h }) as any, original = [el('b', 'form', 0, 5, 70, 15), el('t', 'text', 10, 8, 40, 10), el('u', 'text', 10, 25, 40, 10)];
+    const mit = (id: string, neu: object) => original.map(e => e.id === id ? { ...e, ...neu } : e);
+    expect(verrutscht(original, original)).toBe(false);
+    expect(verrutscht(original.map(e => ({ ...e, y: e.y * .8, h: e.h * .8 })), original), 'alles gleichmäßig gestaucht').toBe(false);
+    expect(verrutscht(mit('t', { y: 14 }), original), 'Überschrift ragt unten aus dem Balken').toBe(true);
+    expect(verrutscht(mit('u', { x: 12, y: 12 }), original), 'zwei Texte übereinander').toBe(true);
+  });
+
+  test('Selbstkontrolle: Nachbesserung ersetzt, löscht und ergänzt, die Kosten bleiben unter der Grenze', () => {
+    const e = (text: string) => ({ art: 'text', text }), roh = { name: 'A', hintergrund_art: 'farbe', hintergrund: '#ffffff', verlauf: '', elemente: [e('1'), e('2'), e('3')] }, grund = { hintergrund_art: 'farbe', hintergrund: '#ffffff', verlauf: '' };
+    const k = korrigieren(roh, { ...grund, befund: '', loeschen: [3], elemente: [{ nr: 2, ueber: 0, ...e('zwei') }, { nr: 0, ueber: 1, ...e('neu') }, { nr: 0, ueber: 0, ...e('unten') }] });
+    expect(k.geaendert).toBe(true); expect(k.roh.elemente).toEqual([e('unten'), e('1'), e('neu'), e('zwei')]); expect(k.roh.name).toBe('A');
+    expect(korrigieren(roh, { ...grund, befund: 'passt', loeschen: [], elemente: [] }).geaendert).toBe(false);
+    // 50 Cent: Eingabe und die längste erlaubte Antwort zusammen liegen nie darüber, ist zu wenig übrig, gibt es keine Antwort mehr.
+    for (const modell of ['claude-opus-5-6', 'claude-sonnet-5-6', 'unbekannt']) { const ein = eingabe([[2576, 1449]], 9000); expect(kosten(modell, ein, maxAntwort(modell, ein, 50, 99999))).toBeLessThanOrEqual(50); expect(maxAntwort(modell, ein, .5, 16000)).toBe(0); }
   });
 
   test('Dauert die KI zu lange, steht das im Ergebnisfeld', async ({ page }) => {

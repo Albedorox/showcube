@@ -5,6 +5,7 @@ import { BAUSTEINE, bausteinSlide, type Baustein } from '../shared/bausteine';
 import { neueMarke, markeAusDatei, markeAlsDatei, useMarke, logoBild, farbenAusBild, kontrast, SCHRIFTEN, UEBERGAENGE, type Marke } from '../shared/marke';
 import { bildKlein } from '../shared/bild';
 import { quelleLaden, erkennungAusSvg, vorlageAusErkennung, zusammenfassung, kiStand, kiErkennen, kiMoeglich, KiFehler, schriftenLaden, STANDARD, type Quelle, type Erkennung, type Optionen, type KiStand } from './aus-bild';
+import { selbstkontrolle, GUT, RUNDEN, type Kontrolle } from './pruefung';
 import { drawDesign, STARTER, ANIMS, FARBROLLEN, leereVorlage, neueId, animEnde, farbe, type DesignVorlage, type El, type ElTyp } from '../shared/design';
 
 // Vorlagen-Designer: hier entsteht die Marke eines Betriebs (Logo, Farben, Schriften, Übergänge)
@@ -699,25 +700,31 @@ addEventListener('keydown', (e: KeyboardEvent) => {
 function ausBildOeffnen() {
   const dlg: HTMLDialogElement = h('dialog', { class: 'dlg', 'aria-labelledby': 'abTitel' });
   let q: Quelle | null = null, erk: Erkennung | null = null, opt: Optionen = { ...STANDARD }, laeuft = false, fehler: { code: string; text: string } | null = null;
-  let stand: KiStand | null = null, rest: number | null = null, quelleUrl = '';
+  let stand: KiStand | null = null, rest: number | null = null, quelleUrl = '', kontrolle: Kontrolle | null = null, phase = '';
   const ergebnis = () => erk && q ? vorlageAusErkennung(erk, q, M(), opt) : null;
   const zu = () => { dlg.close(); };
   dlg.addEventListener('close', () => dlg.remove());
   const kiLaden = () => { if (!kiMoeglich) return; kiStand().then(s => { stand = s; zeichne(); }, () => {}); };
   const waehleDatei = async (f: File | undefined) => {
-    if (!f) return; fehler = null; erk = null;
+    if (!f) return; fehler = null; erk = null; kontrolle = null;
     try { q = await quelleLaden(f); quelleUrl = q.cv.toDataURL('image/png'); }
     catch (e) { q = null; fehler = { code: 'DATEI', text: (e as Error).message || 'Die Datei konnte nicht gelesen werden.' }; }
     zeichne();
   };
   const ohneKi = async () => {
-    if (!q?.svg) return; laeuft = true; fehler = null; zeichne();
+    if (!q?.svg) return; laeuft = true; fehler = null; kontrolle = null; phase = ''; zeichne();
     try { await schriftenLaden(); erk = await erkennungAusSvg(q); } catch (e) { fehler = { code: 'SVG', text: 'Die SVG-Datei ließ sich nicht zerlegen: ' + (e as Error).message }; }
     laeuft = false; zeichne();
   };
   const mitKi = async () => {
-    if (!q) return; laeuft = true; fehler = null; zeichne();
-    try { const [r] = await Promise.all([kiErkennen(q), schriftenLaden()]); erk = r.erkennung; rest = r.rest; if (stand && r.rest != null) stand = { ...stand, genutzt: (stand.grenze ?? 0) - r.rest }; }
+    if (!q) return; laeuft = true; fehler = null; phase = ''; zeichne();
+    try {
+      const bild = q, [r] = await Promise.all([kiErkennen(bild), schriftenLaden()]); rest = r.rest; if (stand && r.rest != null) stand = { ...stand, genutzt: (stand.grenze ?? 0) - r.rest };
+      // Selbstkontrolle: mit dem Original vergleichen, nur bei Auffälligkeiten nachbessern lassen. Geht dabei etwas schief, gilt das erste Ergebnis.
+      phase = 'Das Ergebnis wird mit dem Original verglichen …'; zeichne();
+      const k = await selbstkontrolle(bild, r, M(), daten, n => { phase = `Noch nicht gut genug. Die KI bessert nach (Runde ${n} von höchstens ${RUNDEN}) …`; zeichne(); }).catch(() => null);
+      erk = (k?.antwort || r).erkennung; kontrolle = k;
+    }
     catch (e) { fehler = e instanceof KiFehler ? { code: e.code, text: e.message } : { code: 'KI_FEHLER', text: 'Die KI ist gerade nicht erreichbar.' }; }
     laeuft = false; zeichne();
   };
@@ -758,7 +765,7 @@ function ausBildOeffnen() {
       const knoepfe = h('div', { class: 'row' },
         svg ? h('button', { class: 'btn primary', disabled: laeuft, onclick: ohneKi }, icon('layout'), 'Ebenen übernehmen (ohne KI)') : null,
         h('button', { class: 'btn' + (svg ? '' : ' primary'), disabled: laeuft || !kiMoeglich || stand?.pro === false || stand?.angemeldet === false, onclick: mitKi }, icon('wand'), erk && !svg ? 'Noch einmal erkennen' : 'Mit KI erkennen', h('span', { class: 'badge pro' }, 'Pro')));
-      const rechts = laeuft ? h('div', { class: 'ab-platz', role: 'status' }, h('span', { class: 'ab-spinner', 'aria-hidden': 'true' }), svg && !stand?.pro ? 'Ebenen werden gelesen …' : 'Die KI liest das Bild. Das dauert meist 30 bis 90 Sekunden.')
+      const rechts = laeuft ? h('div', { class: 'ab-platz', role: 'status' }, h('span', { class: 'ab-spinner', 'aria-hidden': 'true' }), svg && !stand?.pro ? 'Ebenen werden gelesen …' : phase || 'Die KI liest das Bild. Das dauert meist 30 bis 90 Sekunden.')
         : r ? leinwand((x, w, hh, t) => { useMarke(M()); drawDesign(x, w, hh, daten(M()), opt.animieren ? t : 99, r.vorlage, {}, { platz: true }); }, 5)
         : h('div', { class: 'ab-platz' + (fehler ? ' mit-fehler' : '') }, fehler ? fehlerText() : svg ? 'SVG erkannt. Die Ebenen lassen sich direkt lesen.' : 'Noch nicht erkannt.', knoepfe);
       if (r && !laeuft && rechts.tagName === 'CANVAS') { rechts.classList.add('ab-bild'); rechts.classList.toggle('hoch', r.hoch); rechts.setAttribute('aria-label', 'Ergebnis: ' + zusammenfassung(r.vorlage)); rechts.style.aspectRatio = r.hoch ? '9 / 16' : '16 / 9'; }
@@ -768,6 +775,9 @@ function ausBildOeffnen() {
           h('figure', null, h('figcaption', null, 'Ergebnis'), rechts)),
         r ? h('p', { class: 'ab-ergebnis' }, h('b', null, r.vorlage.name), ' · ', zusammenfassung(r.vorlage), rest != null ? ` · noch ${rest} Analysen diesen Monat` : '') : null,
         r && erk?.kontext ? h('p', { class: 'small ab-kontext' }, 'Erkannt: ', [erk.kontext.branche, erk.kontext.art, erk.kontext.stil].filter(Boolean).join(' · ')) : null,
+        r && kontrolle ? h('p', { class: 'small ab-pruefung' }, `Selbst geprüft: ${Math.round(kontrolle.note)} % Übereinstimmung mit dem Original`, kontrolle.runden ? `, ${kontrolle.runden}-mal nachgebessert` : '', '.',
+          kontrolle.note < GUT ? ' Einige Stellen weichen noch ab, vergleich sie bitte mit dem Original.' : '',
+          stand?.admin && kontrolle.antwort.kosten != null ? ` KI-Kosten etwa ${Math.round(kontrolle.antwort.kosten)} Cent.` : '', stand?.admin && kontrolle.grund ? ` ${kontrolle.grund}` : '') : null,
         r && erk?.hinweis ? h('p', { class: 'ab-hinweis' }, erk.hinweis) : null,
         fehler && r ? fehlerText() : null,
         h('div', { class: 'ab-optionen' },

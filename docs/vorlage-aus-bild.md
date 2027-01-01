@@ -24,7 +24,9 @@ Darum: SVG ohne KI für alle, Bilder mit KI im Pro-Plan.
 1. Designer → „Vorlagen“ → unter „Neue Vorlage anlegen“ **„Aus Bild erzeugen“** (mit Pro-Zeichen).
 2. Bild oder SVG hineinziehen oder wählen. Links steht das Original.
 3. SVG: **„Ebenen übernehmen (ohne KI)“**. Bild: **„Mit KI erkennen“** (dauert meist 30 bis 90 Sekunden).
-4. Rechts steht das Ergebnis, mit Animation. Darunter steht, was die KI verstanden hat („Erkannt: Gastronomie ·
+4. ShowCube vergleicht das Ergebnis selbst mit dem Original und lässt die KI nachbessern, wenn etwas fehlt oder falsch
+   sitzt (siehe „Selbstkontrolle“).
+5. Rechts steht das Ergebnis, mit Animation. Darunter steht, was die KI verstanden hat („Erkannt: Gastronomie ·
    Speisekarte · Kreidetafel, Vintage“), wenn nötig ein Hinweis (z. B. auf ein Wasserzeichen), und die Optionen:
    - **Farben wie im Bild** (Farben, die fast gleich einer Markenfarbe sind, werden zu Markenfarben, der Rest bleibt
      eigene Farbe) oder **In Markenfarben** (alles wird zur nächstliegenden Markenfarbe, gut für Agenturen, die ein
@@ -38,7 +40,7 @@ Darum: SVG ohne KI für alle, Bilder mit KI im Pro-Plan.
    - **Texte und Formen aus ausgeschnittenen Bildern entfernen**: Liegt ein Text auf einem Foto oder Banner, werden dort
      die Buchstaben entfernt und aus der Umgebung aufgefüllt, weil der Text als eigene Ebene wiederkommt.
    Die Optionen wirken sofort, ohne neue Analyse.
-5. **„Als Vorlage übernehmen“**: Die Vorlage steht in der Liste, alle Ebenen in der Zeitleiste. Ein Plakat im Hochformat
+6. **„Als Vorlage übernehmen“**: Die Vorlage steht in der Liste, alle Ebenen in der Zeitleiste. Ein Plakat im Hochformat
    bekommt gleich beide Fassungen: hochkant füllt es den Bildschirm, quer steht es im Ganzen in der Mitte.
 
 Angemeldet wird mit dem ShowCube-Konto aus dem Panel: Wer im selben Browser im Panel angemeldet ist, ist es auch im
@@ -93,6 +95,31 @@ die genauen Kanten sucht danach der Browser im Bild. Das kostet keine weitere An
   5. Fotos säubern: Balken, Texte, QR-Codes, Logos und Klemmen, die auf einem Foto liegen, werden daraus entfernt. Kleine
      Stellen werden weich aufgefüllt, große mit passenden Stücken aus der Umgebung.
 
+## Selbstkontrolle
+
+Nach jeder Erkennung mit KI prüft ShowCube das Ergebnis, bevor du es siehst:
+
+1. **Vergleich im Browser, kostenlos** (`designer/pruefung.ts`, unter zwei Sekunden): Die Erkennung wird in den Maßen des
+   Originals nachgebaut und Feld für Feld damit verglichen (Farbe und wie viel darin los ist). Daraus entsteht eine Note von
+   0 bis 100. Kleine Unterschiede der Schrift zählen kaum, ein großer Fehler an einem Stück zählt extra.
+2. **Ab 89 ist Schluss.** Die Grenze (`GUT`) ist an sieben Bildern festgelegt: Gute Erkennungen liegen bei 90 bis 100.
+   Fehlt die Überschrift, sitzt sie falsch oder stimmt eine Farbe nicht, liegen sie meist darunter.
+3. **Sonst bessert die KI nach.** Sie sieht Original und Nachbau nebeneinander, dazu die auffälligen Stellen, und schickt nur
+   die geänderten Elemente zurück. Danach misst der Browser neu. Ob es besser geworden ist, entscheidet die Messung, nicht
+   die KI.
+4. **Feste Grenzen:** höchstens zwei Runden. Bringt eine Runde nichts, ist Schluss, und die beste Fassung gewinnt. Alle
+   Anfragen einer Generierung zusammen bleiben unter `KI_GRENZE_CENT` (Standard 50 US-Cent). Die Edge Function rechnet vor
+   jeder Anfrage aus, wie lang die Antwort noch werden darf, und lehnt ab, wenn zu wenig übrig ist.
+   Nachbesserungen zählen nicht extra fürs Kontingent.
+
+Unter dem Ergebnis steht, was herauskam („Selbst geprüft: 96 % Übereinstimmung mit dem Original, 1-mal nachgebessert“).
+Admins sehen dort auch die Kosten und warum ein Nachbessern nicht ging. Geht dabei etwas schief, bleibt das erste Ergebnis.
+
+Dazu kommt eine Prüfung der Aufteilung, ebenfalls ohne KI: Rutscht beim Anpassen an den Bildschirm ein Text aus seiner Fläche
+oder überdecken sich zwei Ebenen neu, kommt das Original im Ganzen in die Mitte, statt gestreckt zu werden (`designer/aufteilung.ts`).
+
+Was die Messung nicht sieht: Tippfehler in der Erkennung und Text, den die KI übersehen hat und der darum noch im Foto steht.
+
 ## Einrichten (einmalig, etwa 5 Minuten)
 
 Datenbank und Funktion kommen nach dem Merge von selbst auf den Server (Workflow „Backend“). Danach fehlt nur der Schlüssel:
@@ -124,6 +151,7 @@ Optional, ebenfalls als Secret:
 | --- | --- | --- |
 | `KI_MODELL` | `claude-opus-5-6` | Günstiger und schneller: `claude-sonnet-5-6` |
 | `KI_AUFWAND` | `medium` | `low` schneller und billiger, `high` genauer bei vollen Plakaten |
+| `KI_GRENZE_CENT` | `50` | Höchste KI-Kosten pro Generierung in US-Cent, samt Nachbesserungen. Unter etwa 30 wird bei vollen Plakaten kaum noch nachgebessert. |
 
 Einen Kunden auf Pro stellen (SQL Editor):
 
@@ -137,9 +165,10 @@ on conflict (betrieb_id) do update set stufe = 'pro';
 
 Eine Analyse mit Claude Opus 5.6 braucht grob 7.000 bis 10.000 Tokens Eingabe (Bild in hoher Auflösung und Anleitung) und
 4.000 bis 10.000 Tokens Ausgabe (mit Nachdenken). Bei 4 $ pro Million Eingabe und 20 $ pro Million Ausgabe sind das etwa
-**11 bis 24 Cent**, geschätzt, bis echte Werte vorliegen. Mit Claude Sonnet 5.6 etwa die Hälfte. Wer was verbraucht, steht in
-`ki_analysen` (Spalten `tokens_ein`, `tokens_aus`). 50 Analysen im Monat kosten also höchstens etwa 12 €, im Alltag deutlich
-weniger, weil kaum jemand das Kontingent ausschöpft.
+**11 bis 24 Cent**, geschätzt, bis echte Werte vorliegen. Mit Claude Sonnet 5.6 etwa die Hälfte. Muss die KI
+nachbessern, kommen pro Runde geschätzt 8 bis 15 Cent dazu, zusammen nie mehr als 50 Cent (`KI_GRENZE_CENT`). Wer was
+verbraucht, steht in `ki_analysen` (Spalten `tokens_ein`, `tokens_aus`, `kosten_cent`, `runden`). 50 Analysen im Monat
+kosten also meist höchstens etwa 12 €, im ungünstigsten Fall 25 €.
 
 ## Grenzen im Prototyp
 

@@ -17,6 +17,7 @@ import { neueId, punktZeilen, EINZUG, type DesignVorlage, type El, type Farbe } 
 import { hatTransparenz } from '../shared/bild';
 import { SCHRIFTEN, type Marke } from '../shared/marke';
 import { BildAnalyse, type Ausschnitt, type Kasten } from './bild-ebenen';
+import { drinAnteil, verrutscht } from './aufteilung';
 import { DISP, BODY } from '../shared/templates';
 import { hatServer, verbinden, type SupabaseClient } from '../shared/cloud';
 
@@ -115,7 +116,6 @@ export function fuerKi(q: Quelle) {
 const z = (n: any, d = 0) => (typeof n === 'number' && isFinite(n) ? n : d);
 const r1 = (n: number) => Math.round(n * 10) / 10;
 const ueberlappt = (a: Kasten, b: Kasten) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
-const drinAnteil = (a: Kasten, b: Kasten) => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y)) / (a.w * a.h);
 
 // Messen dauert bei großen Bildern eine Sekunde, die Optionen im Fenster sollen aber sofort wirken: Ergebnisse merken.
 const gemerkt = new WeakMap<Erkennung, { a: BildAnalyse; teile: Map<string, Ausschnitt | string | null> }>();
@@ -163,7 +163,8 @@ function hauptschrift(els: RohEl[]) {
   return (e: RohEl) => winzig(e) && haupt && !n.has(e.schriftart) ? haupt : e.schriftart;
 }
 
-export function vorlageAusErkennung(erk: Erkennung, q: Quelle, m: Marke, opt: Optionen = STANDARD): { vorlage: DesignVorlage; hoch: boolean } {
+/** Baut aus der Erkennung die Vorlage. Mit genau = true entsteht stattdessen ein Nachbau in den Maßen des Originals (für die Selbstkontrolle). */
+export function vorlageAusErkennung(erk: Erkennung, q: Quelle, m: Marke, opt: Optionen = STANDARD, genau = false): { vorlage: DesignVorlage; hoch: boolean } {
   const immer = opt.farben === 'marke', hochkant = q.breite < q.hoehe, art = erk.hintergrund_art;
   const roh = (erk.elemente || []).filter(e => e && z(e.w) > .2 && (z(e.h) > .2 || e.art === 'linien'));
   const mess = q.art === 'bild' ? analyse(q, erk) : null;   // SVG: Lage und Größe stimmen schon genau
@@ -284,7 +285,9 @@ export function vorlageAusErkennung(erk: Erkennung, q: Quelle, m: Marke, opt: Op
   return els;
   };
   // Ein Hochformat bekommt beide Fassungen: hochkant formatfüllend, quer als ganzes Plakat in der Mitte.
-  const hoch = hochkant ? bauen(9 / 16) : null, quer = bauen(16 / 9, hochkant);
+  // Passt es dabei irgendwo nicht mehr zusammen, kommt das Original im Ganzen verkleinert in die Mitte: weniger Fläche, aber nichts verrutscht.
+  const original = bauen(q.breite / q.hoehe), sicher = (az: number) => { const els = bauen(az); return verrutscht(els, original) ? bauen(az, true) : els; };
+  const hoch = genau || !hochkant ? null : sicher(9 / 16), quer = genau ? original : hochkant ? bauen(16 / 9, true) : sicher(16 / 9);
   // Der gemessene Grund ist genauer als die geschätzte Farbe der KI (außer bei Verläufen, da zählen beide Enden).
   const gemessen = !erk.verlauf && mess ? mess.a.grundfarbe() : null;
   const vorlage: DesignVorlage = {
@@ -432,7 +435,7 @@ let sb: SupabaseClient | null = null;
 const client = () => (sb ||= verbinden('showcube-panel'));   // gleiche Sitzung wie das Panel im selben Browser
 export const kiMoeglich = hatServer;
 
-export interface KiStand { angemeldet: boolean; email?: string; pro?: boolean; grenze?: number | null; genutzt?: number; fehler?: string; }
+export interface KiStand { angemeldet: boolean; email?: string; pro?: boolean; admin?: boolean; grenze?: number | null; genutzt?: number; fehler?: string; }
 export async function kiStand(): Promise<KiStand> {
   if (!hatServer) return { angemeldet: false, fehler: 'Kein Server eingerichtet.' };
   const { data } = await client().auth.getSession();
@@ -455,14 +458,23 @@ const MELDUNGEN: Record<string, string> = {
 };
 export class KiFehler extends Error { constructor(public code: string, text: string) { super(text); } }
 
-export async function kiErkennen(q: Quelle): Promise<{ erkennung: Erkennung; rest: number | null }> {
+/** roh = Antwort der KI in Pixeln, analyse = Nummer der Buchung: beides geht beim Nachbessern an die Edge Function zurück. */
+export interface KiAntwort { erkennung: Erkennung; rest: number | null; roh?: unknown; analyse?: string; kosten?: number; geaendert?: boolean; }
+const anfrage = async (body: object): Promise<any> => {
   if (!hatServer) throw new KiFehler('KI_NICHT_EINGERICHTET', MELDUNGEN.KI_NICHT_EINGERICHTET);
-  const { data, error } = await client().functions.invoke('vorlage-aus-bild', { body: fuerKi(q) });
+  const { data, error } = await client().functions.invoke('vorlage-aus-bild', { body });
   if (error) {
     let code = 'KI_FEHLER', text = 'Die KI ist gerade nicht erreichbar. Bitte gleich noch einmal versuchen.';
     try { const j = await (error as any).context?.json?.(); if (j?.fehler) { code = j.fehler; text = MELDUNGEN[code] || j.text || text; } } catch (e) { /* keine Antwort */ }
     throw new KiFehler(code, text);
   }
   if (!data?.erkennung?.elemente) throw new KiFehler('KI_FEHLER', 'Die Antwort der KI war unvollständig.');
-  return { erkennung: data.erkennung, rest: data.rest ?? null };
+  return data;
+};
+export async function kiErkennen(q: Quelle): Promise<KiAntwort> { const d = await anfrage(fuerKi(q)); return { ...d, rest: d.rest ?? null }; }
+/** Original und Nachbau noch einmal zeigen und gezielt ändern lassen. stellen = auffällige Kästen in Prozent. */
+export async function kiNachbessern(q: Quelle, a: KiAntwort, nachbau: HTMLCanvasElement, stellen: Kasten[]): Promise<KiAntwort> {
+  const b = fuerKi(q), url = nachbau.toDataURL('image/jpeg', .85), X = (v: number) => Math.round(v / 100 * b.breite), Y = (v: number) => Math.round(v / 100 * b.hoehe);
+  const d = await anfrage({ ...b, korrektur: { analyse: a.analyse, roh: a.roh, nachbau: url.slice(url.indexOf(',') + 1), stellen: stellen.map(s => [X(s.x), Y(s.y), X(s.x + s.w), Y(s.y + s.h)]) } });
+  return { ...a, erkennung: d.erkennung, roh: d.roh, kosten: d.kosten, geaendert: d.geaendert };
 }

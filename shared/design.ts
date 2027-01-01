@@ -71,6 +71,9 @@ export function listenZeilen(text: string): { name: string; preis: string; info:
   });
 }
 
+/** Wartet, bis alle Bilder einer Vorlage geladen sind, damit ein einzelnes Zeichnen vollständig ist. */
+export const bilderLaden = (els: El[]) => Promise.all(els.map(e => { const i = e.bild && (bildVon(e.bild), bilder.get(e.bild)); return i ? i.decode().catch(() => {}) : null; }));
+
 /** Einzug von Aufzählungen als Vielfaches der Schriftgröße. */
 export const EINZUG = .9;
 /** Zeilen eines Textes. Nach einem Aufzählungspunkt („• …“) stehen auch die Folgezeilen eingerückt, bis zur nächsten Leerzeile. */
