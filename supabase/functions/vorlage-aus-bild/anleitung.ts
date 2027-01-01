@@ -32,6 +32,18 @@ const objekt = (properties: Record<string, unknown>) => ({ type: 'object', addit
 const kasten = { links: int, oben: int, rechts: int, unten: int };
 const schrift = wahl(...Object.keys(SCHRIFT_HILFE)), farbe = mit(str, '#rrggbb'), feld = mit(str, 'Name des Feldes oder ""');
 
+/** Ein Element, je nach Art mit eigenen Feldern. vorab = Felder, die bei jeder Art davor stehen (Nachbesserung). */
+const elementArten = (vorab: Record<string, unknown>) => [
+  objekt({ ...vorab, art: wahl('text'), ...kasten, text: str, beispiel: str, schriftart: schrift, rolle: wahl('titel', 'text'), zeilenhoehe: int, gewicht: int,
+    ausrichtung: wahl('left', 'center', 'right'), vertikal: wahl('oben', 'mitte', 'unten'), grossbuchstaben: bool, drehung: num, farbe, hinterlegt: mit(str, '#rrggbb oder ""'), feld }),
+  objekt({ ...vorab, art: wahl('liste'), ...kasten, zeilen: { type: 'array', items: objekt({ name: str, preis: str, info: str, beispiel: str }) },
+    schriftart: schrift, preisschrift: schrift, zeilenhoehe: int, gewicht: int, grossbuchstaben: bool, punkte: bool, farbe, feld }),
+  objekt({ ...vorab, art: wahl('bild', 'logo'), ...kasten, beschreibung: str, freistellen: bool, ecken: int, feld }),
+  objekt({ ...vorab, art: wahl('linien', 'entfernen'), ...kasten, beschreibung: str }),
+  objekt({ ...vorab, art: wahl('flaeche', 'kreis'), ...kasten, fuellung: farbe, ecken: int, deckkraft: num }),
+  objekt({ ...vorab, art: wahl('qr'), ...kasten, text: str, farbe, fuellung: farbe, feld }),
+];
+
 export const SCHEMA = objekt({
   kontext: objekt({
     branche: mit(str, 'Branche, z. B. „Gastronomie“, „Immobilien“, „Friseur“'),
@@ -48,16 +60,7 @@ export const SCHEMA = objekt({
   elemente: {
     type: 'array',
     description: 'Von hinten nach vorn',
-    items: { anyOf: [
-      objekt({ art: wahl('text'), ...kasten, text: str, beispiel: str, schriftart: schrift, rolle: wahl('titel', 'text'), zeilenhoehe: int, gewicht: int,
-        ausrichtung: wahl('left', 'center', 'right'), vertikal: wahl('oben', 'mitte', 'unten'), grossbuchstaben: bool, drehung: num, farbe, hinterlegt: mit(str, '#rrggbb oder ""'), feld }),
-      objekt({ art: wahl('liste'), ...kasten, zeilen: { type: 'array', items: objekt({ name: str, preis: str, info: str, beispiel: str }) },
-        schriftart: schrift, preisschrift: schrift, zeilenhoehe: int, gewicht: int, grossbuchstaben: bool, punkte: bool, farbe, feld }),
-      objekt({ art: wahl('bild', 'logo'), ...kasten, beschreibung: str, freistellen: bool, ecken: int, feld }),
-      objekt({ art: wahl('linien'), ...kasten, beschreibung: str }),
-      objekt({ art: wahl('flaeche', 'kreis'), ...kasten, fuellung: farbe, ecken: int, deckkraft: num }),
-      objekt({ art: wahl('qr'), ...kasten, text: str, farbe, fuellung: farbe, feld }),
-    ] },
+    items: { anyOf: elementArten({}) },
   },
 });
 
@@ -67,24 +70,26 @@ export const SYSTEM = `Du machst aus einem fertigen Werbebild (Plakat, Speisekar
 Fülle kontext aus, bevor du zerlegst: Um welche Branche geht es, was für ein Stück ist es, welche Bereiche hat es, was gehört zusammen? Entscheide danach, was eine Überschrift ist, was eine Preisliste, was Schmuck und was der Betrieb regelmäßig ändert. Gib Feldern und Namen Bezeichnungen aus der Welt des Betriebs: in der Gastronomie „Hauptgerichte“, beim Makler „Kaufpreis“ und „Wohnfläche“, beim Friseur „Leistungen“.
 
 # Kästen
-links, oben, rechts, unten sind absolute Pixel im gesendeten Bild, Ursprung oben links. Der Kasten umschließt das Element ganz, mit allem, was dazugehört (Dampf über der Tasse, Tellerrand, Gabel), und möglichst nichts vom Nachbarn. Im Zweifel ein paar Pixel größer: Die genaue Kante wird danach im Bild gemessen, Abgeschnittenes ist verloren.
+links, oben, rechts, unten sind absolute Pixel im gesendeten Bild, Ursprung oben links. Der Kasten umschließt das Element ganz, samt farbigem Rand eines QR-Codes, mit allem, was dazugehört (Dampf über der Tasse, Tellerrand, Gabel), und möglichst nichts vom Nachbarn. Im Zweifel ein paar Pixel größer: Die genaue Kante wird danach im Bild gemessen, Abgeschnittenes ist verloren.
 
 # Hintergrund
-- farbe: einfarbig. verlauf: weicher Verlauf von oben links nach unten rechts. struktur: Tafel, Papier, Holz, Beton, Stoff oder ein anderer Verlauf. foto: Ein Foto füllt die ganze Fläche, und Inhalte liegen darauf.
+- farbe: einfarbig. verlauf: weicher Verlauf von oben links nach unten rechts. struktur: Tafel, Papier, Holz, Beton, Stoff oder ein anderer Verlauf. foto: Ein Foto füllt die ganze Fläche, und Inhalte liegen darauf. Nimmt das Foto nur einen Teil der Fläche ein und steht daneben ein einfarbiger Streifen oder Rand, ist der Hintergrund farbe (die Farbe dieses Streifens), und das Foto ist ein bild mit freistellen = false.
 - hintergrund ist die Farbe an leeren Stellen. Den Hintergrund nie zusätzlich als Element aufführen.
 
 # Elemente
 Erfasse jedes sichtbare Element genau einmal, von hinten nach vorn.
-- text: ein Block mit gleicher Schrift, Größe und Farbe. Wortlaut exakt mit Umlauten und Satzzeichen, Umbrüche als \\n. Name und Claim des Betriebs, Überschriften, Störer, Uhrzeiten, Kleingedrucktes. Unterschiedliche Schriften oder Größen sind getrennte Elemente.
+- text: ein Block mit gleicher Schrift, Größe und Farbe. Wortlaut exakt mit Umlauten und Satzzeichen, Umbrüche als \\n. Name und Claim des Betriebs, Überschriften, Störer, Uhrzeiten, Kleingedrucktes. Unterschiedliche Schriften oder Größen sind getrennte Elemente. Aufzählungen: Jeder Punkt beginnt mit „• “, Folgezeilen desselben Punkts stehen ohne Zeichen und ohne Leerzeichen davor. Jede Spalte ist ein eigener text, die Überschrift darüber auch.
 - liste: alles, was sich als Zeilen mit Name und Preis (oder Wert) liest: Gerichte, Getränke, Leistungen, Eckdaten einer Wohnung, Öffnungszeiten. Ein Element pro Bereich, der Kasten reicht vom ersten Namen bis zum letzten Preis. Jede Zeile mit name, preis (mit Währungszeichen wie im Bild) und info (Beschreibung oder Zutaten darunter, sonst ""). Die Überschrift des Bereichs ist ein eigener text. Steht ein Preis allein und groß, ist er ein text.
-- bild: Foto, Illustration, Icon, Banner, Band, Schild oder Etikett. Jedes Motiv einzeln, auch wenn mehrere ähnlich sind. freistellen = true, wenn das Motiv eine eigene Form auf dem Hintergrund hat (Teller, Tasse, Person, Banner), false bei einem rechteckigen Foto. Liegt Text auf einem Banner, ist das Banner ein bild und der Text darauf ein eigener text. ecken = Eckenradius in Prozent der kürzeren Seite.
+- bild: Foto, Illustration, Icon, Banner, Band, Schild oder Etikett. Jedes Motiv einzeln, auch wenn mehrere ähnlich sind. freistellen = true, wenn das Motiv eine eigene Form auf dem Hintergrund hat (Teller, Tasse, Person, Banner), false bei einem rechteckigen Foto. Stößt ein Foto an den Rand des Plakats, reicht sein Kasten genau bis an den Rand, auch unter Balken und Texten hindurch, die darauf liegen. Liegt Text auf einem Banner, ist das Banner ein bild und der Text darauf ein eigener text. ecken = Eckenradius in Prozent der kürzeren Seite.
 - linien: Rahmen, Trennlinien, Zierstriche, gepunktete Linien. Ein Rahmen um alles ist ein Element, jede Trennlinie ein eigenes mit schmalem Kasten.
 - flaeche, kreis: einfarbige Formen ohne Verzierung (Balken, Kasten, runder Störer).
-- logo: nur ein echtes Firmenlogo. qr: QR-Code, text ist der Link, falls lesbar.
+- logo: das Logo des Betriebs selbst. Logos von Verbänden, Partnern und Siegel sind bild mit beschreibung „Logo …“. qr: QR-Code ohne seinen farbigen Rahmen, text ist der Link, falls lesbar. Der Rahmen ist eine eigene flaeche davor in der Liste.
+- entfernen: was nicht zur Gestaltung gehört, sondern nur mit auf der Aufnahme ist: Klemmen, Klammern, Klebeband, Nägel, Magnete, Finger, Spiegelungen. Es wird aus dem Bild getilgt und bekommt keine Ebene. Den Kasten hier etwas größer ziehen, damit auch der Schatten verschwindet. Nie für Wasserzeichen, Bildnachweise oder Urheberangaben: Ein Bildnachweis ist ein text.
+Alles, was auf einem Foto liegt (Balken, Texte, Logos, QR-Code), steht in der Liste nach dem Foto.
 Mit Kratzern, Staub und Papierfasern gibst du dich nicht ab, sie gehören zum Hintergrund. Das Wasserzeichen einer Bildagentur (iStock, Shutterstock, Adobe Stock) ist kein Element. Nenne es in hinweis und schreib dazu, dass das Bild vor dem Einsatz eine Lizenz braucht.
 
 # Schrift
-Wähle als schriftart die ähnlichste dieser Schriften. Achte auf Gattung, Breite und Stimmung, gleiche Schrift im Bild bekommt überall dieselbe Wahl:
+Wähle als schriftart die ähnlichste dieser Schriften. Achte auf Gattung, Breite und Stimmung, gleiche Schrift im Bild bekommt überall dieselbe Wahl. Ist ein Text zu klein, um die Schrift zu erkennen, nimm die Hauptschrift des Bildes:
 ${Object.entries(SCHRIFT_HILFE).map(([n, t]) => `- ${n}: ${t}`).join('\n')}
 zeilenhoehe ist die Höhe einer Zeile in Pixeln, von der Oberkante der Großbuchstaben bis zur Unterlänge. gewicht 300 bis 900. drehung in Grad, im Uhrzeigersinn positiv, steigt der Text nach rechts an, ist sie negativ, gerader Text hat 0. Der Kasten eines schrägen Textes umschließt ihn so, wie er im Bild steht. Steht jedes Wort auf einem eigenen Banner oder in eigener Neigung, ist jedes Wort ein eigener text.
 
@@ -114,4 +119,47 @@ export function umrechnen(a: any, breite: number, hoehe: number) {
       return el;
     }),
   };
+}
+
+// ---------- Selbstkontrolle ----------
+// Der Designer hat die Antwort nachgebaut und mit dem Original verglichen. Weicht etwas ab, sieht die KI beide Bilder und
+// ändert nur, was nicht stimmt. Das ist kürzer, schneller und billiger als eine neue Analyse.
+export const KORREKTUR_SCHEMA = objekt({
+  befund: mit(str, 'Ein, zwei Sätze: was im Nachbau nicht stimmt'),
+  hintergrund_art: wahl('farbe', 'verlauf', 'struktur', 'foto'),
+  hintergrund: mit(str, '#rrggbb'),
+  verlauf: mit(str, '#rrggbb oder ""'),
+  loeschen: { type: 'array', description: 'Nummern der Elemente, die weg sollen', items: int },
+  elemente: {
+    type: 'array', description: 'Nur geänderte und neue Elemente, jedes vollständig',
+    items: { anyOf: elementArten({ nr: mit(int, 'Nummer des Elements, das ersetzt wird, 0 = neues Element'), ueber: mit(int, 'Nur bei neuen: liegt direkt über dem Element mit dieser Nummer, 0 = ganz hinten') }) },
+  },
+});
+
+// deno-lint-ignore no-explicit-any
+type Roh = any;
+/** Auftrag für eine Nachbesserung. stellen = Kästen in Pixeln des Originals, an denen der Vergleich abweicht. */
+export const korrekturAuftrag = (breite: number, hoehe: number, roh: Roh, stellen: number[][]) => `Bild 1 ist das Original (${breite} × ${hoehe} Pixel). Bild 2 ist der Nachbau aus deiner ersten Analyse, im selben Ausschnitt, nur kleiner. Vergleiche beide und bessere nach.
+
+Die erste Analyse, von hinten nach vorn nummeriert:
+${JSON.stringify({ hintergrund_art: roh.hintergrund_art, hintergrund: roh.hintergrund, verlauf: roh.verlauf })}
+${roh.elemente.map((e: Roh, i: number) => `${i + 1}: ${JSON.stringify(e)}`).join('\n')}
+
+Eine Messung fand an diesen Stellen Unterschiede (links, oben, rechts, unten in Pixeln von Bild 1, die größten zuerst):
+${stellen.map(s => '- ' + s.join(', ')).join('\n') || '- keine einzelne Stelle, nur insgesamt'}
+
+Prüfe zuerst diese Stellen, dann das ganze Bild: Fehlt etwas? Sitzt etwas falsch, ist es zu groß oder zu klein? Stimmen Farbe, Art und Reihenfolge? Steht etwas doppelt da?
+Ändere nur, was im Nachbau sichtbar falsch ist, und gib nur diese Elemente zurück, vollständig und mit Koordinaten in Pixeln von Bild 1. Etwas andere Buchstabenformen sind normal, weil nur ähnliche Schriften verfügbar sind. Auch weiche Stellen im Foto, wo Text lag, und fehlende Wasserzeichen sind kein Fehler. Stimmt alles, lass loeschen und elemente leer und wiederhole die Werte des Hintergrunds.`;
+
+/** Baut die Nachbesserung in die erste Antwort ein. geaendert = ob überhaupt etwas anders ist. */
+export function korrigieren(roh: Roh, k: Roh): { roh: Roh; geaendert: boolean } {
+  const n = roh.elemente.length, weg = new Set<number>(k.loeschen), ersatz = new Map<number, Roh>(), neu = new Map<number, Roh[]>();
+  for (const { nr, ueber, ...e } of k.elemente) {
+    if (nr >= 1 && nr <= n) ersatz.set(nr, e);
+    else { const u = Math.max(0, Math.min(n, ueber || 0)); neu.set(u, [...(neu.get(u) || []), e]); }
+  }
+  const elemente = [...(neu.get(0) || [])];
+  roh.elemente.forEach((e: Roh, i: number) => { if (ersatz.has(i + 1)) elemente.push(ersatz.get(i + 1)); else if (!weg.has(i + 1)) elemente.push(e); elemente.push(...(neu.get(i + 1) || [])); });
+  const r = { ...roh, hintergrund_art: k.hintergrund_art, hintergrund: k.hintergrund, verlauf: k.verlauf, elemente };
+  return { roh: r, geaendert: JSON.stringify(r) !== JSON.stringify({ ...roh, hintergrund_art: roh.hintergrund_art, hintergrund: roh.hintergrund, verlauf: roh.verlauf, elemente: roh.elemente }) };
 }

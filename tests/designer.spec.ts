@@ -1,8 +1,10 @@
 // Vorlagen-Designer (release/designer.html): Marke und eigene animierte Vorlagen.
 import { test, expect, nurLinux, erwarteAufLeinwand, slideshowOeffnen, uhrAnhalten, uhrVor, JETZT } from './hilfen';
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import tafelAntwort from './dateien/ki-antwort-tafel.json' with { type: 'json' };
-import { SCHRIFT_HILFE, SCHEMA, umrechnen } from '../supabase/functions/vorlage-aus-bild/anleitung';
+import { SCHRIFT_HILFE, SCHEMA, korrigieren, umrechnen } from '../supabase/functions/vorlage-aus-bild/anleitung';
+import { verrutscht } from '../designer/aufteilung';
+import { eingabe, kosten, maxAntwort } from '../supabase/functions/vorlage-aus-bild/kosten';
 
 const vorlagen = async (page: Page) => {
   await page.goto('release/designer.html');
@@ -508,6 +510,11 @@ test.describe('Vorlagen-Designer: Vorlage aus Bild', () => {
     await expect(dlg.locator('.ab-ergebnis')).toContainText('2 Listen');
     return dlg;
   };
+  // Im Test gezeichnetes Bild (Base64) als Datei wählen.
+  const dateiWaehlen = (dlg: Locator, name: string, b64: string) => dlg.getByLabel('Bild oder SVG wählen').evaluate((feld: HTMLInputElement, [name, b64]) => {
+    const d = new DataTransfer(); d.items.add(new File([Uint8Array.from(atob(b64), c => c.charCodeAt(0))], name, { type: 'image/jpeg' }));
+    feld.files = d.files; feld.dispatchEvent(new Event('change', { bubbles: true }));
+  }, [name, b64]);
   // Hellster Wert und mittlere Deckkraft in Ausschnitten eines Bildes (Prozent: x, y, Breite, Höhe).
   const messen = (page: Page, bild: string, felder: number[][]) => page.evaluate(async ([bild, felder]) => {
     const i = new Image(); i.src = bild as string; await i.decode();
@@ -593,10 +600,7 @@ test.describe('Vorlagen-Designer: Vorlage aus Bild', () => {
     const erkennung = umrechnen({ kontext: { branche: 'Gastronomie', art: 'Plakat', stil: 'Foto', aufbau: '' }, name: 'Aktion', hinweis: '', hintergrund_art: 'foto', hintergrund: '#14181a', verlauf: '', farben: {},
       elemente: [{ art: 'text', links: 95, oben: 190, rechts: 95 + breite, unten: 360, text: 'AKTION', beispiel: '', schriftart: 'Figtree', rolle: 'titel', zeilenhoehe: 150, gewicht: 700, ausrichtung: 'left', vertikal: 'mitte', grossbuchstaben: true, drehung: 0, farbe: '#ffffff', hinterlegt: '', feld: '' }] }, 1600, 900);
     await page.route(FUNKTION, r => r.request().method() === 'OPTIONS' ? r.fulfill({ status: 204, headers: CORS }) : r.fulfill({ json: { erkennung, rest: 49 }, headers: CORS }));
-    await dlg.getByLabel('Bild oder SVG wählen').evaluate((feld: HTMLInputElement, b64) => {
-      const d = new DataTransfer(); d.items.add(new File([Uint8Array.from(atob(b64), c => c.charCodeAt(0))], 'aktion.jpg', { type: 'image/jpeg' }));
-      feld.files = d.files; feld.dispatchEvent(new Event('change', { bubbles: true }));
-    }, bild);
+    await dateiWaehlen(dlg, 'aktion.jpg', bild);
     await dlg.getByRole('button', { name: /^Mit KI erkennen/ }).click();
     await expect(dlg.locator('.ab-hinweis')).toHaveCount(0);
     await dlg.getByRole('button', { name: 'Als Vorlage übernehmen' }).click();
@@ -604,6 +608,176 @@ test.describe('Vorlagen-Designer: Vorlage aus Bild', () => {
     expect(v.quer.map((e: any) => e.name || e.text)).toEqual(['Hintergrund', 'AKTION']);
     const [wand, schirm] = await messen(page, v.quer[0].bild, [[4, 18, 14, 24], [20, 18, 50, 24]]);
     expect(wand.hell, 'kein weißer Rest auf der hellen Wand').toBeLessThan(205); expect(schirm.hell, 'kein weißer Rest auf dem Bildschirm').toBeLessThan(205);
+  });
+
+  // Maklerplakat im Hochformat (hier gezeichnet): randloses Foto, blauer Balken, Aufzählung, QR-Code mit Rahmen, Plakatklemme, weißer Fuß.
+  const maklerErkennen = async (page: Page) => {
+    await angemeldet(page, { pro: true, grenze: 50, genutzt: 0 });
+    const dlg = await ausBildDialog(page);
+    const bild = await page.evaluate(() => {
+      const c = document.createElement('canvas'); c.width = 1000; c.height = 1400; const x = c.getContext('2d');
+      const r = (f: string, a: number, b: number, w: number, h: number) => { x.fillStyle = f; x.fillRect(a, b, w, h); };
+      r('#ffffff', 0, 0, 1000, 1400);
+      const g = x.createLinearGradient(0, 0, 0, 800); g.addColorStop(0, '#dfe6f2'); g.addColorStop(1, '#a9c3e6'); x.fillStyle = g; x.fillRect(0, 0, 1000, 1130);
+      for (let i = 0; i < 900; i++) r(['#5d7a45', '#6f8f52', '#88a066'][i % 3], (i * 137) % 1000, 800 + (i * 71) % 330, 46, 22);   // Wiese
+      r('#1c1c1c', 60, 0, 60, 26);                                   // Klemme
+      r('#009ee3', 0, 64, 700, 180); r('#0098ba', 0, 1130, 1000, 36);
+      x.textBaseline = 'top'; x.fillStyle = '#ffffff'; x.font = '400 54px sans-serif'; x.fillText('VERKAUF OHNE', 96, 90); x.fillText('RISIKO!', 96, 160);
+      x.fillStyle = '#33353a'; x.font = '400 26px sans-serif'; ['Objektaufnahme', 'Marketing im Internet auf', 'unserer Website', 'Datenrecherche'].forEach((t, i) => { if (i !== 2) x.fillText('•', 96, 330 + i * 42); x.fillText(t, 118, 330 + i * 42); });
+      r('#009ee3', 760, 960, 130, 130); r('#ffffff', 774, 974, 102, 102); for (let i = 0; i < 49; i++) if (i * 5 % 3) r('#000000', 783 + (i % 7) * 12, 983 + Math.floor(i / 7) * 12, 12, 12);
+      x.fillStyle = '#33353a'; x.font = '400 14px sans-serif'; x.fillText('Mitglied im Verband', 96, 1260); r('#2a2d5c', 300, 1230, 90, 90);
+      return c.toDataURL('image/jpeg', .93).split(',')[1];
+    });
+    const T = (l: number, o: number, r: number, u: number, text: string, zeilenhoehe: number, x = {}) => ({ art: 'text', links: l, oben: o, rechts: r, unten: u, text, beispiel: '', schriftart: 'Figtree', rolle: 'text', zeilenhoehe, gewicht: 400, ausrichtung: 'left', vertikal: 'oben', grossbuchstaben: false, drehung: 0, farbe: '#33353a', hinterlegt: '', feld: '', ...x });
+    const F = (l: number, o: number, r: number, u: number, fuellung: string) => ({ art: 'flaeche', links: l, oben: o, rechts: r, unten: u, fuellung, ecken: 0, deckkraft: 1 });
+    const erkennung = umrechnen({ kontext: { branche: 'Immobilien', art: 'Leistungsplakat', stil: 'klar', aufbau: '' }, name: 'Makler', hinweis: '', hintergrund_art: 'farbe', hintergrund: '#ffffff', verlauf: '', farben: {}, elemente: [
+      { art: 'bild', links: 0, oben: 0, rechts: 1000, unten: 1128, beschreibung: 'Haus', freistellen: false, ecken: 0, feld: 'Objektfoto' },
+      { art: 'entfernen', links: 57, oben: 0, rechts: 124, unten: 30, beschreibung: 'Plakatklemme' },
+      F(0, 61, 703, 247, '#009ee3'), T(93, 86, 500, 216, 'VERKAUF OHNE\nRISIKO!', 54, { rolle: 'titel', farbe: '#ffffff', grossbuchstaben: true }),
+      T(92, 327, 420, 488, '• Objektaufnahme\n• Marketing im Internet auf\nunserer Website\n• Datenrecherche', 30, { feld: 'Leistungen' }),
+      F(757, 958, 893, 1093, '#009ee3'), { art: 'qr', links: 776, oben: 972, rechts: 878, unten: 1078, text: '', farbe: '#000000', fuellung: '#ffffff', feld: 'QR-Link' },
+      F(0, 1128, 1000, 1168, '#0098ba'), T(94, 1258, 232, 1278, 'Mitglied im Verband', 16, { schriftart: 'Lora' }),
+      { art: 'bild', links: 297, oben: 1228, rechts: 393, unten: 1322, beschreibung: 'Logo Verband', freistellen: true, ecken: 0, feld: '' },
+    ] }, 1000, 1400);
+    await page.route(FUNKTION, r => r.request().method() === 'OPTIONS' ? r.fulfill({ status: 204, headers: CORS }) : r.fulfill({ json: { erkennung, rest: 49 }, headers: CORS }));
+    await dateiWaehlen(dlg, 'makler.jpg', bild);
+    await dlg.getByRole('button', { name: /^Mit KI erkennen/ }).click();
+    await expect(dlg.locator('.ab-kontext')).toContainText('Immobilien');
+    return dlg;
+  };
+
+  test('Plakat im Hochformat: Foto randlos, Überschrift im Balken, Aufzählung, QR-Code und Klemme nicht mehr im Foto', async ({ page }) => {
+    const dlg = await maklerErkennen(page);
+    // Die Vorschau zeigt die Folie unverzerrt in 9:16, auch im schmalen Fenster auf dem Handy.
+    const gross = page.viewportSize();
+    for (const g of [gross, { width: 390, height: 800 }]) {
+      await page.setViewportSize(g);
+      await expect.poll(() => dlg.locator('canvas.ab-bild').evaluate(c => { const r = c.getBoundingClientRect(); return Math.round(r.width / r.height * 100) / 100; })).toBeCloseTo(9 / 16, 1);
+    }
+    await page.setViewportSize(gross);
+    await dlg.getByRole('button', { name: 'Als Vorlage übernehmen' }).click();
+    const v = await letzteVorlage(page, 'Makler'), el = (l: any[], f: (e: any) => boolean) => l.find(f), drin = (a: any, b: any) => a.x >= b.x - .5 && a.y >= b.y - .5 && a.x + a.w <= b.x + b.w + .5 && a.y + a.h <= b.y + b.h + .5;
+    // Hochkant füllt das Foto die ganze Breite, statt als schmaler Block in der Mitte zu stehen. Es wird beschnitten, nicht verzerrt.
+    const foto = el(v.hoch, e => e.name === 'Haus'), titel = el(v.hoch, e => /^VERKAUF/.test(e.text)), balken = el(v.hoch, e => e.typ === 'form' && e.y < 20);
+    expect(foto).toMatchObject({ passt: 'cover', frei: 'Objektfoto', x: 0, w: 100 }); expect(foto.y).toBe(0);
+    expect(drin(titel, balken), 'Überschrift steht ganz im blauen Balken').toBe(true);
+    const qr = el(v.hoch, e => e.typ === 'qr'), rahmen = el(v.hoch, e => e.typ === 'form' && e.x > 50 && e.w < 30);
+    expect(drin(qr, rahmen), 'QR-Code sitzt auf seinem Rahmen').toBe(true);
+    expect(rahmen.w * 9 / (rahmen.h * 16), 'der Rahmen bleibt quadratisch').toBeCloseTo(1, 1);
+    // Aufzählung: Zeilenabstand wie im Original (42 px bei 26 px Schrift), Punkte bleiben im Text.
+    const liste = el(v.hoch, e => /Objektaufnahme/.test(e.text));
+    expect(liste.text).toBe('• Objektaufnahme\n• Marketing im Internet auf\nunserer Website\n• Datenrecherche');
+    expect(liste.zeilenabstand).toBeGreaterThan(1.4); expect(liste.zeilenabstand).toBeLessThan(1.9);
+    // Winzige Schrift, die die KI falsch einordnet, bekommt die Hauptschrift.
+    expect(el(v.hoch, e => e.text === 'Mitglied im Verband').schriftart).toBe('Figtree');
+    // Die Klemme ist keine Ebene, und im Foto sind Klemme, Balken, Schrift und QR-Rahmen weg.
+    expect(v.hoch.some((e: any) => /klemme/i.test(e.name || ''))).toBe(false);
+    const reste = await page.evaluate(async b => {
+      const i = new Image(); i.src = b; await i.decode(); const c = document.createElement('canvas'); c.width = i.width; c.height = i.height; const x = c.getContext('2d'); x.drawImage(i, 0, 0);
+      const d = x.getImageData(0, 0, c.width, c.height).data; let blau = 0, dunkel = 0;
+      for (let k = 0; k < d.length; k += 4) { if (d[k] < 60 && d[k + 2] > 170) blau++; if (d[k] + d[k + 1] + d[k + 2] < 180) dunkel++; }
+      return { blau, dunkel };
+    }, foto.bild);
+    expect(reste.blau, 'kein Blau von Balken und QR-Rahmen').toBe(0); expect(reste.dunkel, 'keine Klemme, keine Schrift, kein QR-Code').toBe(0);
+    // Die Quer-Fassung zeigt dasselbe Plakat im Ganzen in der Mitte, mit denselben Ebenen.
+    expect(v.quer.map((e: any) => e.id)).toEqual(v.hoch.map((e: any) => e.id));
+    const fq = el(v.quer, e => e.name === 'Haus'); expect(Math.abs(fq.x + fq.w / 2 - 50)).toBeLessThan(1);
+    expect(fq.w * 16 / (fq.h * 9), 'Foto behält sein Seitenverhältnis').toBeCloseTo(1000 / 1130, 1);
+    expect(drin(el(v.quer, e => /^VERKAUF/.test(e.text)), el(v.quer, e => e.typ === 'form' && e.y < 20))).toBe(true);
+  });
+
+  test('Zeilenabstand: im Designer einstellbar, Folgezeilen einer Aufzählung stehen eingerückt', async ({ page }) => {
+    await vorlagen(page);
+    await page.locator('.werkzeuge').getByRole('button', { name: 'Text', exact: true }).click();
+    await page.locator('#eText').fill('• Erster Punkt\nFolgezeile\n• Zweiter Punkt');
+    await page.getByLabel('Höhe in %').fill('60'); await page.getByLabel('Höhe in %').press('Tab');   // genug Platz, sonst wird die Schrift kleiner
+    const lagen = () => page.evaluate(() => {
+      const P = CanvasRenderingContext2D.prototype as any, alt = P.fillText, l: any[] = [];
+      return new Promise<any[]>(ok => { P.fillText = function (t: string, x: number, y: number) { if (/Punkt|Folge/.test(t) && !l.some(z => z.t === t)) l.push({ t, x, y }); return alt.apply(this, arguments); }; setTimeout(() => { P.fillText = alt; ok(l); }, 400); });
+    });
+    await expect(page.getByLabel('Zeilenabstand')).toHaveValue('1.12');
+    await expect.poll(async () => (await lagen()).length).toBe(3);
+    const a = await lagen(); expect(a[1].x, 'Folgezeile steht unter dem Text, nicht unter dem Punkt').toBeCloseTo(a[0].x, 0);
+    await page.getByLabel('Zeilenabstand').fill('1.6'); await page.getByLabel('Zeilenabstand').press('Tab');
+    await expect.poll(async () => { const b = await lagen(); return (b[1].y - b[0].y) / (a[1].y - a[0].y); }).toBeGreaterThan(1.2);
+  });
+
+  // Selbstkontrolle: schlichtes Plakat (hier gezeichnet). nachbessern = was der Server auf die Nachbesserung antwortet.
+  const aktionErkennen = async (page: Page, erste: (roh: any) => any, nachbessern?: (roh: any) => any) => {
+    await angemeldet(page, { pro: true, admin: true, grenze: null });
+    const dlg = await ausBildDialog(page);
+    const bild = await page.evaluate(() => {
+      const c = document.createElement('canvas'); c.width = 1600; c.height = 900; const x = c.getContext('2d');
+      x.fillStyle = '#f4efe4'; x.fillRect(0, 0, 1600, 900); x.fillStyle = '#c0392b'; x.fillRect(0, 700, 1600, 200);
+      x.textBaseline = 'top'; x.fillStyle = '#22303c'; x.font = '700 190px sans-serif'; x.fillText('SCHLUSSVERKAUF', 60, 120, 1480);
+      x.fillStyle = '#ffffff'; x.font = '700 90px sans-serif'; x.fillText('Alles muss raus', 60, 755); return c.toDataURL('image/jpeg', .93).split(',')[1];
+    });
+    const T = (l: number, o: number, r: number, u: number, text: string, farbe: string) => ({ art: 'text', links: l, oben: o, rechts: r, unten: u, text, beispiel: '', schriftart: 'Figtree', rolle: 'titel', zeilenhoehe: u - o, gewicht: 700, ausrichtung: 'left', vertikal: 'mitte', grossbuchstaben: false, drehung: 0, farbe, hinterlegt: '', feld: '' });
+    const roh = { kontext: { branche: 'Einzelhandel', art: 'Aktionsplakat', stil: 'schlicht', aufbau: '' }, name: 'Schluss', hinweis: '', hintergrund_art: 'farbe', hintergrund: '#f4efe4', verlauf: '', farben: {}, elemente: [
+      { art: 'flaeche', links: 0, oben: 700, rechts: 1600, unten: 900, fuellung: '#c0392b', ecken: 0, deckkraft: 1 }, T(60, 130, 1540, 300, 'SCHLUSSVERKAUF', '#22303c'), T(60, 760, 720, 850, 'Alles muss raus', '#ffffff')] };
+    const anfragen: any[] = [], zeig = (r: any) => umrechnen(structuredClone(r), 1600, 900), eins = erste(structuredClone(roh));
+    await page.route(FUNKTION, async r => {
+      if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers: CORS });
+      const a = r.request().postDataJSON(); anfragen.push(a);
+      if (!a.korrektur) return r.fulfill({ json: { erkennung: zeig(eins), roh: eins, analyse: 'a-1', kosten: 17.4, rest: null }, headers: CORS });
+      const k = nachbessern?.(structuredClone(roh)); if (!k) return r.fulfill({ status: 502, json: { fehler: 'KI_FEHLER', text: 'Nachbessern ging nicht: Test' }, headers: CORS });
+      return r.fulfill({ json: { erkennung: zeig(k), roh: k, geaendert: true, kosten: 17.4 + 8 * (anfragen.length - 1) }, headers: CORS });
+    });
+    await dateiWaehlen(dlg, 'aktion.jpg', bild);
+    await dlg.getByRole('button', { name: /^Mit KI erkennen/ }).click();
+    await expect(dlg.locator('.ab-pruefung')).toBeVisible();
+    return { dlg, anfragen };
+  };
+  const ohneTitel = (r: any) => ({ ...r, elemente: r.elemente.filter((e: any) => e.text !== 'SCHLUSSVERKAUF') });
+
+  test('Selbstkontrolle: gutes Ergebnis braucht keine zweite KI-Anfrage', async ({ page }) => {
+    const { dlg, anfragen } = await aktionErkennen(page, r => r);
+    await expect(dlg.locator('.ab-pruefung')).toHaveText(/^Selbst geprüft: (9\d|100) % Übereinstimmung mit dem Original\. KI-Kosten etwa 17 Cent\.$/);
+    expect(anfragen.length).toBe(1);
+  });
+
+  test('Selbstkontrolle: fehlt die Überschrift, bessert die KI genau dort nach', async ({ page }) => {
+    const { dlg, anfragen } = await aktionErkennen(page, ohneTitel, r => r);
+    await expect(dlg.locator('.ab-pruefung')).toContainText('1-mal nachgebessert'); await expect(dlg.locator('.ab-pruefung')).toContainText('KI-Kosten etwa 25 Cent');
+    expect(anfragen.length, 'nach der guten Runde ist Schluss').toBe(2);
+    // Die KI bekommt das Original, den Nachbau, ihre erste Antwort und die Stelle, an der etwas fehlt (Überschrift: 60 bis 1540 von 1600, im gesendeten Bild größer).
+    const { korrektur: k, bild, breite } = anfragen[1], s = breite / 1600;
+    expect(bild).toBe(anfragen[0].bild); expect(k.analyse).toBe('a-1'); expect(k.roh.elemente.length).toBe(2); expect(k.nachbau.length).toBeGreaterThan(5000);
+    const [l, o, r, u] = k.stellen[0]; expect(l / s).toBeLessThan(150); expect(r / s).toBeGreaterThan(1400); expect(o / s).toBeGreaterThan(60); expect(u / s).toBeLessThan(380);
+    await dlg.getByRole('button', { name: 'Als Vorlage übernehmen' }).click();
+    expect((await letzteVorlage(page, 'Schluss')).quer.map((e: any) => e.text || e.typ)).toEqual(['form', 'SCHLUSSVERKAUF', 'Alles muss raus']);
+  });
+
+  test('Selbstkontrolle: bringt die Runde nichts, ist Schluss und das bessere Ergebnis bleibt', async ({ page }) => {
+    const { dlg, anfragen } = await aktionErkennen(page, ohneTitel, r => ({ ...r, hintergrund: '#101010', elemente: [] }));
+    await expect(dlg.locator('.ab-pruefung')).toContainText('Einige Stellen weichen noch ab'); await expect(dlg.locator('.ab-pruefung')).not.toContainText('nachgebessert');
+    expect(anfragen.length).toBe(2);
+    await dlg.getByRole('button', { name: 'Als Vorlage übernehmen' }).click();
+    expect((await letzteVorlage(page, 'Schluss')).quer.map((e: any) => e.text || e.typ)).toEqual(['form', 'Alles muss raus']);
+  });
+
+  test('Selbstkontrolle: geht das Nachbessern schief, bleibt das erste Ergebnis', async ({ page }) => {
+    const { dlg, anfragen } = await aktionErkennen(page, ohneTitel);
+    await expect(dlg.locator('.ab-ergebnis')).toContainText('2 Ebenen'); await expect(dlg.getByRole('alert')).toHaveCount(0);
+    expect(anfragen.length).toBe(2);
+  });
+
+  test('Aufteilung: rutscht ein Text aus seiner Fläche oder auf einen anderen, fällt das auf', () => {
+    const el = (id: string, typ: string, x: number, y: number, w: number, h: number) => ({ id, typ, x, y, w, h }) as any, original = [el('b', 'form', 0, 5, 70, 15), el('t', 'text', 10, 8, 40, 10), el('u', 'text', 10, 25, 40, 10)];
+    const mit = (id: string, neu: object) => original.map(e => e.id === id ? { ...e, ...neu } : e);
+    expect(verrutscht(original, original)).toBe(false);
+    expect(verrutscht(original.map(e => ({ ...e, y: e.y * .8, h: e.h * .8 })), original), 'alles gleichmäßig gestaucht').toBe(false);
+    expect(verrutscht(mit('t', { y: 14 }), original), 'Überschrift ragt unten aus dem Balken').toBe(true);
+    expect(verrutscht(mit('u', { x: 12, y: 12 }), original), 'zwei Texte übereinander').toBe(true);
+  });
+
+  test('Selbstkontrolle: Nachbesserung ersetzt, löscht und ergänzt, die Kosten bleiben unter der Grenze', () => {
+    const e = (text: string) => ({ art: 'text', text }), roh = { name: 'A', hintergrund_art: 'farbe', hintergrund: '#ffffff', verlauf: '', elemente: [e('1'), e('2'), e('3')] }, grund = { hintergrund_art: 'farbe', hintergrund: '#ffffff', verlauf: '' };
+    const k = korrigieren(roh, { ...grund, befund: '', loeschen: [3], elemente: [{ nr: 2, ueber: 0, ...e('zwei') }, { nr: 0, ueber: 1, ...e('neu') }, { nr: 0, ueber: 0, ...e('unten') }] });
+    expect(k.geaendert).toBe(true); expect(k.roh.elemente).toEqual([e('unten'), e('1'), e('neu'), e('zwei')]); expect(k.roh.name).toBe('A');
+    expect(korrigieren(roh, { ...grund, befund: 'passt', loeschen: [], elemente: [] }).geaendert).toBe(false);
+    // 50 Cent: Eingabe und die längste erlaubte Antwort zusammen liegen nie darüber, ist zu wenig übrig, gibt es keine Antwort mehr.
+    for (const modell of ['claude-opus-5-6', 'claude-sonnet-5-6', 'unbekannt']) { const ein = eingabe([[2576, 1449]], 9000); expect(kosten(modell, ein, maxAntwort(modell, ein, 50, 99999))).toBeLessThanOrEqual(50); expect(maxAntwort(modell, ein, .5, 16000)).toBe(0); }
   });
 
   test('Dauert die KI zu lange, steht das im Ergebnisfeld', async ({ page }) => {
@@ -625,6 +799,7 @@ test.describe('Vorlagen-Designer: Vorlage aus Bild', () => {
     const a = umrechnen({ kontext: { branche: 'Immobilien', art: 'Objektangebot', stil: 'hell', aufbau: 'intern' }, name: 'A', hinweis: '', hintergrund_art: 'farbe', hintergrund: '#ffffff', verlauf: '#000000', farben: {},
       elemente: [{ art: 'text', links: 1100, oben: 50, rechts: 100, unten: 150, text: 'Zu\\nverkaufen', beispiel: '', rolle: 'titel', zeilenhoehe: 50, drehung: 0, hinterlegt: '', feld: 'Titel' }] }, 1000, 500);
     expect(a).toMatchObject({ kontext: { branche: 'Immobilien', art: 'Objektangebot', stil: 'hell' }, hinweis: null, verlauf: null });
+    expect(JSON.stringify((SCHEMA as any).properties.elemente), 'Klemmen und Klebeband kann die KI als „entfernen“ melden').toContain('entfernen');
     expect(a.elemente[0]).toMatchObject({ x: 10, y: 10, w: 90, h: 20, zeilenhoehe: 10, schrift: 'titel', text: 'Zu\nverkaufen', feld: 'Titel', beispiel: null, hinterlegt: null });
   });
 });

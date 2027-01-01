@@ -235,6 +235,8 @@ header.top { position: sticky; top: 0; z-index: 20; display: flex; align-items: 
 .ab-vergleich figcaption { font: 700 11.5px var(--font-body); text-transform: uppercase; letter-spacing: .07em; color: var(--muted); }
 .ab-bild { width: 100%; max-height: 52dvh; object-fit: contain; border-radius: 10px; background: repeating-conic-gradient(var(--surface-2) 0 25%, var(--surface) 0 50%) 50% / 16px 16px; display: block; box-shadow: var(--shadow-1); }
 canvas.ab-bild { background: #000; }
+/* Hochkant: Höhe gibt das Maß vor, sonst bliebe die Breite bei 100 % und das Ergebnis würde breit gezogen. */
+canvas.ab-bild.hoch { width: min(100%, calc(52dvh * 9 / 16)); max-height: none; margin-inline: auto; }
 .ab-platz { min-height: 220px; border: 1.5px dashed var(--line-strong); border-radius: 10px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 18px; text-align: center; color: var(--muted); font-weight: 600; }
 .ab-platz.mit-fehler { border-color: color-mix(in srgb, var(--bad) 45%, var(--line-strong)); }
 .ab-spinner { width: 28px; height: 28px; border-radius: 50%; border: 3px solid var(--line-strong); border-top-color: #8b5cf6; animation: ab-dreh .9s linear infinite; }

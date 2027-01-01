@@ -39,6 +39,75 @@ function auffuellen(farbe: Float32Array, gew: Float32Array, w: number, h: number
     for (let c = 0; c < 3; c++) farbe[i * 3 + c] = (f2[(y0 * w2 + x0) * 3 + c] * (1 - a) + f2[(y0 * w2 + x1) * 3 + c] * a) * (1 - b) + (f2[(y1 * w2 + x0) * 3 + c] * (1 - a) + f2[(y1 * w2 + x1) * 3 + c] * a) * b;
   }
 }
+// Große Lücken mit dem Muster der Umgebung füllen: Für jede Stelle im Loch wird ein ähnlicher Ausschnitt außerhalb gesucht
+// („PatchMatch“), erst sehr klein, dann feiner. Zum Schluss kommen die Bildpunkte aus dem Original in voller Auflösung.
+function musterFuellen(d: Uint8ClampedArray, loch: Uint8Array, W: number, H: number) {
+  const P = 3; let zz = 11; const zufall = () => (zz = (zz * 16807) % 2147483647) / 2147483647;
+  let qx: Int16Array = null, qy: Int16Array = null, vw = 0, vh = 0;
+  const stufen: number[] = []; for (let k = Math.min(300, Math.max(W, H)); k >= 36; k /= 2) stufen.unshift(k);
+  for (const kante of stufen) {
+    const s = kante / Math.max(W, H), w = Math.max(8, Math.round(W * s)), h = Math.max(8, Math.round(H * s)), f = new Float32Array(w * h * 3), m = new Uint8Array(w * h), n = new Uint32Array(w * h);
+    for (let y = 0; y < H; y++) { const b = Math.min(h - 1, (y * h / H) | 0); for (let x = 0; x < W; x++) { const j = b * w + Math.min(w - 1, (x * w / W) | 0), i = y * W + x; if (loch[i]) m[j] = 1; n[j]++; for (let c = 0; c < 3; c++) f[j * 3 + c] += d[i * 4 + c]; } }
+    for (let j = 0; j < n.length; j++) if (n[j]) for (let c = 0; c < 3; c++) f[j * 3 + c] /= n[j];
+    // Quelle darf nur sein, was mit dem ganzen Ausschnitt außerhalb des Lochs liegt.
+    const sperre = weiten(m, w, h, P), quellen: number[] = [], ziele: number[] = [];
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const j = y * w + x; if (sperre[j]) ziele.push(j); else if (x >= P && y >= P && x < w - P && y < h - P) quellen.push(j); }
+    if (quellen.length < 30 || !ziele.length) { if (!qx) continue; return; }
+    const nx = new Int16Array(w * h), ny = new Int16Array(w * h), gut = (x: number, y: number) => x >= P && y >= P && x < w - P && y < h - P && !sperre[y * w + x];
+    for (const j of ziele) {
+      const x = j % w, y = (j / w) | 0; let a = -1, b = -1;
+      if (qx) { const vj = Math.min(vh - 1, (y * vh / h) | 0) * vw + Math.min(vw - 1, (x * vw / w) | 0); a = Math.round(qx[vj] * w / vw) + (x & 1); b = Math.round(qy[vj] * h / vh) + (y & 1); }
+      if (!gut(a, b)) { const q = quellen[(zufall() * quellen.length) | 0]; a = q % w; b = (q / w) | 0; } nx[j] = a; ny[j] = b;
+    }
+    // Startbild der feineren Stufe aus den Fundstellen der gröberen, sonst das weich gefüllte Bild.
+    if (qx) for (const j of ziele) if (m[j]) { const q = ny[j] * w + nx[j]; for (let c = 0; c < 3; c++) f[j * 3 + c] = f[q * 3 + c]; }
+    const kosten = (x: number, y: number, a: number, b: number, max: number) => {
+      let s = (Math.abs(a - x) + Math.abs(b - y)) / (w + h) * 90000;   // im Zweifel aus der Nähe: Himmel zu Himmel, Wiese zu Wiese
+      for (let v = -P; v <= P; v++) for (let u = -P; u <= P; u++) { const X = x + u, Y = y + v; if (X < 0 || Y < 0 || X >= w || Y >= h) continue; const i = (Y * w + X) * 3, q = ((b + v) * w + a + u) * 3, g = m[Y * w + X] ? 1 : 3; s += g * ((f[i] - f[q]) ** 2 + (f[i + 1] - f[q + 1]) ** 2 + (f[i + 2] - f[q + 2]) ** 2); if (s > max) return s; }
+      return s;
+    };
+    const K = new Float32Array(w * h);
+    for (let runde = 0; runde < 6; runde++) {
+      const vor = runde % 2 === 0, dr = vor ? -1 : 1;
+      for (const j of ziele) K[j] = kosten(j % w, (j / w) | 0, nx[j], ny[j], Infinity);
+      for (let z = 0; z < ziele.length; z++) {
+        const j = ziele[vor ? z : ziele.length - 1 - z], x = j % w, y = (j / w) | 0;
+        const probe = (a: number, b: number) => { if (!gut(a, b)) return; const k = kosten(x, y, a, b, K[j]); if (k < K[j]) { K[j] = k; nx[j] = a; ny[j] = b; } };
+        if (x + dr >= 0 && x + dr < w && sperre[j + dr]) probe(nx[j + dr] - dr, ny[j + dr]);
+        if (y + dr >= 0 && y + dr < h && sperre[j + dr * w]) probe(nx[j + dr * w], ny[j + dr * w] - dr);
+        for (let r = Math.max(w, h); r >= 1; r /= 2) probe(Math.round(nx[j] + (zufall() * 2 - 1) * r), Math.round(ny[j] + (zufall() * 2 - 1) * r));
+      }
+      // Jeder Lochpunkt wird zum Mittel dessen, was die Ausschnitte um ihn herum vorschlagen.
+      const g = new Float32Array(w * h), neu = new Float32Array(w * h * 3);
+      for (const j of ziele) { const x = j % w, y = (j / w) | 0, wt = 1 / (1 + K[j] / 4000); for (let v = -P; v <= P; v++) for (let u = -P; u <= P; u++) { const X = x + u, Y = y + v; if (X < 0 || Y < 0 || X >= w || Y >= h) continue; const i = Y * w + X; if (!m[i]) continue; const q = ((ny[j] + v) * w + nx[j] + u) * 3; g[i] += wt; for (let c = 0; c < 3; c++) neu[i * 3 + c] += f[q + c] * wt; } }
+      for (const j of ziele) if (m[j] && g[j]) for (let c = 0; c < 3; c++) f[j * 3 + c] = neu[j * 3 + c] / g[j];
+    }
+    qx = nx; qy = ny; vw = w; vh = h;
+  }
+  if (!qx) return;
+  // Volle Auflösung: vier benachbarte Fundstellen weich gemischt, damit keine Kacheln zu sehen sind.
+  const out = d.slice(), sx = vw / W, sy = vh / H;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const i = y * W + x; if (!loch[i]) continue;
+    const gx = (x + .5) * sx - .5, gy = (y + .5) * sy - .5, x0 = Math.floor(gx), y0 = Math.floor(gy); let R = 0, G = 0, B = 0, S = 0;
+    for (let b = 0; b < 2; b++) for (let a = 0; a < 2; a++) {
+      const X = klemme(x0 + a, 0, vw - 1), Y = klemme(y0 + b, 0, vh - 1), j = Y * vw + X; if (!qx[j] && !qy[j]) continue;
+      const u = klemme(Math.round(x + (qx[j] - X) / sx), 0, W - 1), v = klemme(Math.round(y + (qy[j] - Y) / sy), 0, H - 1), q = v * W + u; if (loch[q]) continue;
+      const g = (1 - Math.abs(gx - x0 - a)) * (1 - Math.abs(gy - y0 - b)) + .001; R += d[q * 4] * g; G += d[q * 4 + 1] * g; B += d[q * 4 + 2] * g; S += g;
+    }
+    if (S) { out[i * 4] = R / S; out[i * 4 + 1] = G / S; out[i * 4 + 2] = B / S; }
+  }
+  d.set(out);
+}
+let messCtx: CanvasRenderingContext2D = null;
+/** Von wo bis wo jede Zeile eines geraden Textes in seinem Kasten (Breite bw) etwa reicht, oder null, wenn das nicht abzuschätzen ist. */
+function zeilenBereiche(t: RohEl, bw: number, dicke: number): [number, number][] | null {
+  if (t.art !== 'text' || Math.abs(t.drehung || 0) >= 1 || !t.text) return null;
+  const zeilen = t.text.split('\n'); if (zeilen.length < 2) return null;
+  messCtx ||= document.createElement('canvas').getContext('2d'); messCtx.font = '400 100px sans-serif';
+  const b = zeilen.map(z => messCtx.measureText(t.grossbuchstaben ? z.toUpperCase() : z).width), max = Math.max(...b, 1), luft = bw * .04 + dicke * .4;
+  return b.map(x => { const w = x / max * bw; return t.ausrichtung === 'center' ? [(bw - w) / 2 - luft, (bw + w) / 2 + luft] : t.ausrichtung === 'right' ? [bw - w - luft, bw] : [0, w + luft]; });
+}
 // Maske um r Pixel weiten (Quadrat, zweimal eindimensional).
 function weiten(m: Uint8Array, w: number, h: number, r: number) {
   if (r < 1) return m;
@@ -166,19 +235,31 @@ export class BildAnalyse {
   /** Kanten von Fotos und Farbflächen auf die Stelle schieben, an der die Farbe im Bild wirklich springt (höchstens 1,5 % daneben). */
   private einrasten(e: RohEl): Kasten {
     const { W, H, d } = this, k = this.px(e), r = Math.round(Math.max(W, H) * .012), rund = e.art === 'kreis' ? .44 : .25;
+    const fuell = hexRgb(e.fuellung);
     const sprung = (fest: number, von: number, bis: number, quer: boolean) => {   // mittlerer Farbsprung zwischen zwei Nachbarlinien
       let s = 0, n = 0; for (let t = von; t < bis; t += 2) { const i = (quer ? fest * W + t : t * W + fest) * 4, j = i - (quer ? W : 1) * 4; s += Math.abs(d[i] - d[j]) + Math.abs(d[i + 1] - d[j + 1]) + Math.abs(d[i + 2] - d[j + 2]); n++; }
       return n ? s / n : 0;
     };
-    const kante = (wo: number, max: number, von: number, bis: number, quer: boolean) => {
+    // Bei Farbflächen muss innen die Füllfarbe stehen. Sonst rastet der Rahmen um einen QR-Code an dessen weißem Feld ein.
+    const innenPasst = (linie: number, von: number, bis: number, quer: boolean) => {
+      let gut = 0, n = 0; for (let t = von; t < bis; t += 2) { const i = (quer ? linie * W + t : t * W + linie) * 4; if (Math.hypot(d[i] - fuell[0], d[i + 1] - fuell[1], d[i + 2] - fuell[2]) < 70) gut++; n++; }
+      return n > 0 && gut > n * .6;
+    };
+    const kante = (wo: number, max: number, von: number, bis: number, quer: boolean, ende: boolean) => {
       if (wo <= max * .008) return 0; if (wo >= max * .992) return max;
       const a = von + Math.round((bis - von) * rund), b = bis - Math.round((bis - von) * rund), werte: [number, number][] = [];
       for (let p = Math.max(1, wo - r); p <= Math.min(max - 1, wo + r); p++) werte.push([sprung(p, a, b, quer), p]);
-      const mitte = median(werte.map(w => w[0])), best = werte.reduce((x, y) => y[0] > x[0] ? y : x, [0, wo]);
+      const mitte = median(werte.map(w => w[0])), wahl = fuell && e.art === 'flaeche' ? werte.filter(w => innenPasst(w[1] + (ende ? -2 : 1), a, b, quer)) : werte, best = wahl.reduce((x, y) => y[0] > x[0] ? y : x, [0, wo]);
       return best[0] > 24 && best[0] > mitte * 3 ? best[1] : wo;   // nur ein klarer Sprung zählt
     };
-    const x0 = kante(k.x0, W, k.y0, k.y1, false), x1 = kante(k.x1, W, k.y0, k.y1, false), y0 = kante(k.y0, H, k.x0, k.x1, true), y1 = kante(k.y1, H, k.x0, k.x1, true);
+    const x0 = kante(k.x0, W, k.y0, k.y1, false, false), x1 = kante(k.x1, W, k.y0, k.y1, false, true), y0 = kante(k.y0, H, k.x0, k.x1, true, false), y1 = kante(k.y1, H, k.x0, k.x1, true, true);
     return x1 - x0 > 4 && y1 - y0 > 4 ? this.prozent(x0, y0, x1, y1) : { x: e.x, y: e.y, w: e.w, h: e.h };
+  }
+  /** Wie viel los ist rund um einen Kasten: mittlerer Farbsprung zwischen Nachbarpunkten in einem schmalen Streifen außen herum. */
+  unruheUm(e: Kasten): number {
+    const { W, d } = this, a = this.px(e, 4), b = this.px(e, 4 + Math.min(this.W, this.H) * .03); let s = 0, n = 0;
+    for (let y = b.y0; y < b.y1 - 1; y += 2) for (let x = b.x0; x < b.x1 - 1; x += 2) { if (x >= a.x0 && x < a.x1 && y >= a.y0 && y < a.y1) continue; const i = (y * W + x) * 4; s += Math.abs(d[i] - d[i + 4]) + Math.abs(d[i + 1] - d[i + W * 4 + 1]); n++; }
+    return n ? s / n : 0;
   }
   /** Gemessene Grundfarbe (Median), falls es einen gleichmäßigen Grund gibt. */
   grundfarbe(): string | null {
@@ -244,7 +325,10 @@ export class BildAnalyse {
     return { ...this.prozent(x0, y0, x1, y1), bild: cv.toDataURL('image/webp', .9), frei: true };
   }
   private rechteckig(e: RohEl, weg: RohEl[]): Ausschnitt {
-    const k = this.px(e), cv = neueLeinwand(k.x1 - k.x0, k.y1 - k.y0), c = cv.getContext('2d', { willReadFrequently: true });
+    const k = this.px(e);
+    // JPEG verwischt die Kante um einen Punkt: Der Ausschnitt endet knapp davor, sonst bleibt ein Strich in der Farbe des Nachbarn.
+    if (k.x1 - k.x0 > 50 && k.y1 - k.y0 > 50) { if (k.x0 > 0) k.x0++; if (k.y0 > 0) k.y0++; if (k.x1 < this.W) k.x1--; if (k.y1 < this.H) k.y1--; }
+    const cv = neueLeinwand(k.x1 - k.x0, k.y1 - k.y0), c = cv.getContext('2d', { willReadFrequently: true });
     c.drawImage(this.cv, -k.x0, -k.y0); this.tilgen(cv, k.x0, k.y0, weg);
     let klar = true; const d = c.getImageData(0, 0, cv.width, cv.height).data; for (let i = 3; i < d.length; i += 4) if (d[i] < 255) { klar = false; break; }
     return { x: e.x, y: e.y, w: e.w, h: e.h, bild: klar ? cv.toDataURL('image/jpeg', .88) : cv.toDataURL('image/webp', .9), frei: false };
@@ -253,14 +337,14 @@ export class BildAnalyse {
   // Bei Text nur die Buchstaben (an der Schriftfarbe erkannt), damit Muster und Kanten dahinter stehen bleiben.
   private tilgen(cv: HTMLCanvasElement, ox: number, oy: number, weg: RohEl[]) {
     const w = cv.width, h = cv.height, c = cv.getContext('2d', { willReadFrequently: true }); if (!weg.length) return;
-    const img = c.getImageData(0, 0, w, h), d = img.data, loch = new Uint8Array(w * h); let n = 0;
+    const img = c.getImageData(0, 0, w, h), d = img.data, loch = new Uint8Array(w * h), gross = new Uint8Array(w * h); let n = 0, grossN = 0;
     for (const t of weg) {
-      const text = t.art === 'text' || t.art === 'liste', k = this.px(t, text ? Math.min(t.h / 100 * this.H * .15, this.H * .01) : Math.max(1, Math.min(this.W, this.H) * .002));
+      const text = t.art === 'text' || t.art === 'liste', k = this.px(t, text ? Math.min(t.h / 100 * this.H * .15, this.H * .01) : Math.max(2, Math.min(this.W, this.H) * .004));
       const x0 = Math.max(0, k.x0 - ox), y0 = Math.max(0, k.y0 - oy), x1 = Math.min(w, k.x1 - ox), y1 = Math.min(h, k.y1 - oy), bw = x1 - x0, bh = y1 - y0;
       if (bw < 2 || bh < 2 || bw * bh > w * h * .85 && !text) continue;
       if (!text) {
         const rx = (k.x1 - k.x0) / 2, ry = (k.y1 - k.y0) / 2, mx = k.x0 - ox + rx, my = k.y0 - oy + ry;
-        for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) if (t.art !== 'kreis' || ((x + .5 - mx) / rx) ** 2 + ((y + .5 - my) / ry) ** 2 <= 1) { loch[y * w + x] = 1; n++; }
+        for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) if (t.art !== 'kreis' || ((x + .5 - mx) / rx) ** 2 + ((y + .5 - my) / ry) ** 2 <= 1) { loch[y * w + x] = gross[y * w + x] = 1; n++; grossN++; }
         continue;
       }
       const f = hexRgb(t.farbe); if (!f) continue;
@@ -270,11 +354,13 @@ export class BildAnalyse {
       const b = u.map(median), dicke = Math.min(bh, (t.zeilenhoehe || t.h) / 100 * this.H), nur = new Uint8Array(bw * bh);
       // Erst alles, was der Schriftfarbe näher ist als dem Grund. Läuft das mit einer hellen Wand zusammen, strenger hinsehen:
       // Dann trennt sich die weiße Schrift vom fast weißen Putz. Was über den Kasten hinausläuft, ist keine Schrift.
+      // Wie weit eine Zeile reicht, verrät der Text selbst: Dunkle Dachziegel rechts neben einer kurzen Zeile sind keine Schrift.
+      const bereich = zeilenBereiche(t, bw, dicke), imBereich = (x0: number, x1: number, y: number) => !bereich || bereich.some((b, i) => Math.abs((y / bh) * bereich.length - i - .5) < .75 && x0 >= b[0] && x1 <= b[1]);
       let treffer = 0;
       for (const grenze of [Infinity, 62, 40, 24]) {
         const m = new Uint8Array(bw * bh);
         for (let y = 0; y < bh; y++) for (let x = 0; x < bw; x++) { const i = ((y + y0) * w + x + x0) * 4; if (d[i + 3] <= 60) continue; const a = Math.hypot(d[i] - f[0], d[i + 1] - f[1], d[i + 2] - f[2]); if (a < grenze && a < .8 * Math.hypot(d[i] - b[0], d[i + 1] - b[1], d[i + 2] - b[2])) m[y * bw + x] = 1; }
-        const I = inseln(m, bw, bh), ok = I.liste.map((s, j) => j > 0 && !(s.x0 === 0 || s.y0 === 0 || s.x1 === bw - 1 || s.y1 === bh - 1) && (grenze === Infinity || Math.max(s.x1 - s.x0, s.y1 - s.y0) > dicke * .1));
+        const I = inseln(m, bw, bh), ok = I.liste.map((s, j) => j > 0 && !(s.x0 === 0 || s.y0 === 0 || s.x1 === bw - 1 || s.y1 === bh - 1) && imBereich(s.x0, s.x1, (s.y0 + s.y1) / 2) && (grenze === Infinity || Math.max(s.x1 - s.x0, s.y1 - s.y0) > dicke * .1));
         for (let j = 0; j < m.length; j++) if (ok[I.nr[j]] && !nur[j]) { nur[j] = 1; treffer++; }
       }
       // Lücken: Fehlt über mehr als eine Buchstabenbreite jede Spur, ist dort die Schrift im Grund untergegangen. Dann die Stelle ganz auffüllen.
@@ -285,12 +371,15 @@ export class BildAnalyse {
           let da = x === bw; for (let y = ya; y < yb && !da; y++) if (nur[y * bw + x]) da = true;
           if (!da) { leer++; continue; }
           // Am Zeilenanfang und -ende ist Luft normal (zentrierter Text), es sei denn, der Block ist einzeilig: Dann sitzt der Kasten eng.
-          if (leer > zh * .5 && (zeilen === 1 || (!erst && x < bw))) for (let y = ya; y < yb; y++) nur.fill(1, y * bw + Math.max(x - leer + (erst ? rx : 0), 0), y * bw + x);
+          if (leer > zh * .5 && leer < zh * 6 && (zeilen === 1 || (!erst && x < bw))) for (let y = ya; y < yb; y++) nur.fill(1, y * bw + Math.max(x - leer + (erst ? rx : 0), 0), y * bw + x);
           leer = 0; erst = false;
         }
       }
       if (treffer < bw * bh * .015) for (let y = 0; y < bh; y++) for (let x = 0; x < bw; x++) { const i = ((y + y0) * w + x + x0) * 4; if (Math.hypot(d[i] - f[0], d[i + 1] - f[1], d[i + 2] - f[2]) < .8 * Math.hypot(d[i] - b[0], d[i + 1] - b[1], d[i + 2] - b[2])) nur[y * bw + x] = 1; }
-      const weit = weiten(nur, bw, bh, Math.max(2, Math.round(dicke * .06)));
+      // Blasse Reste direkt neben der Schrift (i-Punkte, dünne Striche) gehören auch dazu.
+      const nah = weiten(nur, bw, bh, Math.round(dicke * .3));
+      for (let y = 0; y < bh; y++) for (let x = 0; x < bw; x++) if (nah[y * bw + x] && !nur[y * bw + x]) { const i = ((y + y0) * w + x + x0) * 4, ab = Math.hypot(d[i] - b[0], d[i + 1] - b[1], d[i + 2] - b[2]), zu = Math.hypot(f[0] - b[0], f[1] - b[1], f[2] - b[2]); if (ab > zu * .3 && Math.hypot(d[i] - f[0], d[i + 1] - f[1], d[i + 2] - f[2]) < zu * .8) nur[y * bw + x] = 1; }
+      const weit = weiten(nur, bw, bh, Math.max(3, Math.round(dicke * .1)));
       for (let y = 0; y < bh; y++) for (let x = 0; x < bw; x++) if (weit[y * bw + x]) { loch[(y + y0) * w + x + x0] = 1; n++; }
     }
     if (!n) return;
@@ -298,6 +387,8 @@ export class BildAnalyse {
     for (let i = 0; i < loch.length; i++) { farbe[i * 3] = d[i * 4]; farbe[i * 3 + 1] = d[i * 4 + 1]; farbe[i * 3 + 2] = d[i * 4 + 2]; gew[i] = !loch[i] && d[i * 4 + 3] > 200 ? 1 : 0; }
     auffuellen(farbe, gew, w, h);
     for (let i = 0; i < loch.length; i++) if (loch[i] && d[i * 4 + 3]) for (let z = 0; z < 3; z++) d[i * 4 + z] = farbe[i * 3 + z];
+    // Unter großen Formen (Balken, QR-Code) fiele ein weicher Fleck auf. Dort die Umgebung mit ihrem Muster fortsetzen.
+    if (grossN > 200 && grossN < w * h * .5) musterFuellen(d, gross, w, h);
     c.putImageData(img, 0, 0);
   }
 

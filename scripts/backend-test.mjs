@@ -208,6 +208,7 @@ await check('KI (Vorlage aus Bild): nur Pro, mit Kontingent, Stufe nicht selbst 
   assert.equal(k1.pro, true); assert.equal(k1.grenze, 2); assert.equal(k1.genutzt, 2);
   assert.equal(ok(await a.from('ki_analysen').select('id'), 'eigene').length, 2);
   assert.equal(ok(await b.from('ki_analysen').select('id'), 'fremde').length, 0, 'fremde Analysen unsichtbar');
+  r = await a.from('ki_analysen').update({ runden: 0, kosten_cent: 0 }).eq('id', g1.id).select(); assert.ok(r.error || !r.data.length, 'Kunde kann Runden und Kosten der Selbstkontrolle nicht zurücksetzen');
   r = await a.from('ki_analysen').delete().eq('id', g1.id).select(); assert.equal((r.data || []).length, 0, 'Kunde kann Analysen nicht löschen');
   // Abgelaufenes Pro zählt nicht mehr.
   sql(`update public.abos set bis = now() - interval '1 day' where betrieb_id = '${betriebA}'`);

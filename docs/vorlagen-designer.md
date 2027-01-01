@@ -30,6 +30,8 @@ Freie Gestaltung mit Text, Preisliste, Fläche, Kreis, Bild, Video, Logo und QR-
 - Schrift als Rolle (Titel, Text). Zu langer Text wird kleiner, nie abgeschnitten. Unter „Schriftart“ lässt sich ein
   einzelner Text fest auf eine der mitgelieferten Schriften stellen, dann folgt er der Marke nicht mehr. „Drehung in Grad“
   stellt Text schräg, z. B. auf einem Banner.
+- **Zeilenabstand und Aufzählungen:** Der Abstand der Zeilen ist pro Text einstellbar (1,12 ist normal). Beginnt eine Zeile
+  mit „•“, rückt der Text dahinter ein, und die Folgezeilen stehen sauber darunter.
 - **Preisliste** (Knopf „Preisliste“): eine Zeile pro Eintrag, `Name | Preis` oder `Name | Preis | Beschreibung`. Die Namen
   stehen links, die Preise rechtsbündig untereinander, auf Wunsch mit Punkten dazwischen, eigener Schrift und Farbe für die
   Preise. Passt es nicht, wird die ganze Liste kleiner. Im Panel ist das ein Textfeld, in dem die Einträge der Vorlage schon
