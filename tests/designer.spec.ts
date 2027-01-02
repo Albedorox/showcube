@@ -24,6 +24,14 @@ const klickAufFolie = async (page: Page, x: number, y: number, taste?: 'Shift' |
 // Farbe eines Bildpunkts der Bühne (Prozent der Folie).
 const bildpunkt = (page: Page, x: number, y: number) => page.locator('.rahmen canvas').evaluate((c: HTMLCanvasElement, [x, y]) => Array.from(c.getContext('2d').getImageData(Math.round(c.width * x / 100), Math.round(c.height * y / 100), 1, 1).data.slice(0, 3)), [x, y]);
 const nahAn = (rgb: number[], hex: string) => { const z = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)); return rgb.every((v, i) => Math.abs(v - z[i]) < 12); };
+const mitteVon = async (l: Locator) => { const b = await l.boundingBox(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; };
+const drehGriff = (page: Page) => page.locator('.sel [data-h="dreh"]');
+// Den Drehgriff ziehen, bis er von der Mitte m aus in Richtung „grad“ zeigt (0 = oben, 90 = rechts).
+const drehenNach = async (page: Page, m: { x: number; y: number }, grad: number) => {
+  const g = await mitteVon(drehGriff(page)), r = 150, b = grad * Math.PI / 180;
+  await page.mouse.move(g.x, g.y); await page.mouse.down();
+  await page.mouse.move(m.x + r * Math.sin(b), m.y - r * Math.cos(b), { steps: 8 }); await page.mouse.up();
+};
 // Gespeicherter Stand der ersten Vorlage von Café Morgenrot („Angebot groß“).
 const ersteVorlage = (page: Page) => page.evaluate(() => { const s = JSON.parse(localStorage.getItem('showcube-designer-v1') || 'null'); return s && s.kunden[s.aktiv].vorlagen[0]; });
 
@@ -259,6 +267,73 @@ test.describe('Vorlagen-Designer', () => {
     await expect(liste.last()).toHaveAttribute('aria-current', 'true');
   });
 
+  test('Drehen am Griff: wie in PowerPoint ziehen, rastet ein, Feld und Strg + Z passen dazu', async ({ page }) => {
+    await vorlagen(page);
+    await expect(drehGriff(page)).toHaveCount(0);
+    await klickAufFolie(page, 20, 40);   // Produktname: X 6, Y 27, Breite 48, Höhe 40, Mitte also bei 30 / 47
+    const g = await mitteVon(drehGriff(page)), rahmen = await page.locator('.rahmen').boundingBox(), m = await aufFolie(page, 30, 47);
+    expect(Math.abs(g.x - m.x), 'Griff sitzt mittig').toBeLessThan(1.5);
+    expect(g.y, 'Griff sitzt über dem Element').toBeLessThan(rahmen.y + rahmen.height * .27 - 20);
+    const grad = (soll: number) => expect.poll(async () => { const v = await ersteVorlage(page); return [v?.quer[2].drehung, v?.hoch[2].drehung]; }).toEqual([soll, soll]);
+    // Zeigt der Griff nach rechts, sind es 90 Grad. Knapp daneben rastet ein.
+    await drehenNach(page, m, 88);
+    await grad(90);
+    await expect(page.getByLabel('Drehung in Grad')).toHaveValue('90');
+    await expect(page.locator('.sel')).toHaveAttribute('style', /rotate\(90deg\)/);
+    // Frei auf ganze Grad, nach links ist negativ.
+    await drehenNach(page, m, -20);
+    await grad(-20);
+    // Mit Umschalt in Schritten von 15 Grad.
+    await page.keyboard.down('Shift'); await drehenNach(page, m, 34); await page.keyboard.up('Shift');
+    await grad(30);
+    // Ein Klick auf den Griff ohne Ziehen ändert nichts, Strg + Z nimmt die letzte Drehung zurück.
+    await drehGriff(page).click();
+    await page.keyboard.press('Control+z');
+    await grad(-20);
+    // Gerade gestellt steht wieder keine Drehung in der Vorlage.
+    await klickAufFolie(page, 30, 47);
+    await drehenNach(page, m, 2);
+    await expect.poll(async () => 'drehung' in (await ersteVorlage(page)).quer[2]).toBe(false);
+  });
+
+  test('Gedrehtes Element: anklicken, wo man es sieht, und an der Ecke ziehen ohne Verrutschen', async ({ page }) => {
+    await vorlagen(page);
+    await klickAufFolie(page, 10, 87);   // {name}: X 6, Y 84, Breite 50, Höhe 7, Mitte 31 / 87,5
+    await page.getByLabel('X (Abstand von links in %)').fill('25'); await page.getByLabel('X (Abstand von links in %)').press('Enter');
+    await page.getByLabel('Y (Abstand von oben in %)').fill('46'); await page.getByLabel('Y (Abstand von oben in %)').press('Enter');
+    await page.getByLabel('Drehung in Grad').fill('90'); await page.getByLabel('Drehung in Grad').press('Enter');
+    const text = async () => (await ersteVorlage(page))?.quer[4];
+    await expect.poll(async () => (await text())?.drehung).toBe(90);
+    // Steht jetzt senkrecht um 50 / 49,5. Oben in der Folie ist es zu sehen, dort lag sein Feld vorher nicht.
+    await page.keyboard.press('Escape'); await klickAufFolie(page, 97, 97);
+    await expect(page.locator('.sel')).toHaveCount(0);
+    await klickAufFolie(page, 50, 12);
+    await expect(page.locator('.sel')).toHaveAttribute('style', /rotate\(90deg\)/);
+    // Ecke „se“ liegt nach der Drehung unten links. Nach oben ziehen macht den Text kürzer, die Ecke oben rechts bleibt liegen.
+    const fest = await mitteVon(page.locator('.sel [data-h="nw"]')), zug = await mitteVon(page.locator('.sel [data-h="se"]')), hoehe = (await page.locator('.rahmen').boundingBox()).height;
+    expect(zug.y).toBeGreaterThan(fest.y);
+    await page.mouse.move(zug.x, zug.y); await page.mouse.down(); await page.mouse.move(zug.x, zug.y - hoehe * .2, { steps: 6 }); await page.mouse.up();
+    await expect.poll(async () => (await text()).w).toBeLessThan(40);
+    expect((await text()).h).toBe(7);
+    const danach = await mitteVon(page.locator('.sel [data-h="nw"]'));
+    expect(Math.hypot(danach.x - fest.x, danach.y - fest.y), 'gegenüberliegende Ecke bleibt liegen').toBeLessThan(1.5);
+  });
+
+  test('Drehgriff bleibt erreichbar, auch bei Elementen am Rand und über die ganze Folie', async ({ page }) => {
+    await vorlagen(page);
+    await klickAufFolie(page, 85, 8);   // Logo ganz oben
+    const erreichbar = async () => {
+      const g = await mitteVon(drehGriff(page)), b = await page.locator('.buehne').boundingBox();
+      expect(g.x > b.x && g.x < b.x + b.width && g.y > b.y && g.y < b.y + b.height).toBe(true);
+      return page.evaluate(({ x, y }) => !!document.elementFromPoint(x, y)?.closest('[data-h="dreh"]'), g);
+    };
+    expect(await erreichbar()).toBe(true);
+    await expect(page.locator('.dreh')).toHaveClass('dreh unten');
+    for (const [feld, wert] of [['X (Abstand von links in %)', '0'], ['Y (Abstand von oben in %)', '0'], ['Breite in %', '100'], ['Höhe in %', '100']]) { await page.getByLabel(feld).fill(wert); await page.getByLabel(feld).press('Enter'); }
+    await expect(page.locator('.dreh')).toHaveClass('dreh innen');
+    expect(await erreichbar()).toBe(true);
+  });
+
   test('„Für Agenturen“ erklärt die Arbeit mit mehreren Kunden', async ({ page }) => {
     await page.goto('release/designer.html');
     await page.getByRole('tab', { name: 'Für Agenturen' }).click();
@@ -350,6 +425,24 @@ test.describe('Vorlagen-Designer', () => {
 });
 
 test.describe('Vorlagen-Designer auf dem Handy', () => {
+  test('Drehen am Griff geht mit dem Finger @handy', async ({ page }) => {
+    await vorlagen(page);
+    await page.locator('.rahmen').scrollIntoViewIfNeeded();
+    const t = await aufFolie(page, 20, 40); await page.touchscreen.tap(t.x, t.y);
+    await expect(drehGriff(page)).toBeVisible();
+    const g = await mitteVon(drehGriff(page)), m = await aufFolie(page, 30, 47), oben = await page.evaluate(() => scrollY);
+    // Der Finger darf das Symbol um gut 15 Pixel verfehlen.
+    const start = { x: g.x + 15, y: g.y - 10 }, ziel = { x: m.x + 110, y: m.y + 10 };
+    const cdp = await page.context().newCDPSession(page), finger = (type: 'touchStart' | 'touchMove' | 'touchEnd', p?: { x: number; y: number }) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: p ? [p] : [] });
+    await finger('touchStart', start);
+    for (let i = 1; i <= 8; i++) await finger('touchMove', { x: start.x + (ziel.x - start.x) * i / 8, y: start.y + (ziel.y - start.y) * i / 8 });
+    await expect(page.locator('.gradzahl')).toContainText('°');
+    await finger('touchEnd');
+    await expect(page.locator('.gradzahl')).toHaveCount(0);
+    await expect.poll(async () => (await ersteVorlage(page))?.quer[2].drehung).toBeGreaterThan(60);
+    expect(await page.evaluate(() => scrollY), 'die Seite scrollt dabei nicht').toBe(oben);
+  });
+
   test('Vorlagen und Zeitleiste erreichbar @handy', async ({ page }) => {
     await page.goto('release/designer.html');
     await page.getByRole('tab', { name: 'Vorlagen' }).click();
