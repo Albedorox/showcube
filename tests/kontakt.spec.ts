@@ -1,5 +1,6 @@
 // Kontaktformular (kontakt.html, kontakt.php), Impressum und Datenschutz.
 import { test, expect } from './hilfen';
+import type { Page } from '@playwright/test';
 // @ts-ignore: reines JavaScript-Modul ohne Typen
 import { phpServer } from './kontakt-hilfe.mjs';
 
@@ -155,15 +156,26 @@ test.describe('kontakt.php über die Hostinger-Mail-API', () => {
 });
 
 test.describe('Impressum und Datenschutz', () => {
+  // Die Nummer ist lesbar und lässt sich auf dem Handy antippen.
+  const telefon = (page: Page) => expect(page.locator('main').getByRole('link', { name: '+49 1567 9849305' })).toHaveAttribute('href', 'tel:+4915679849305');
+
+  test('Kontaktseite nennt unter dem Formular Telefonnummer und E-Mail-Adresse', async ({ page }) => {
+    await page.goto('kontakt.html');
+    await telefon(page);
+    await expect(page.locator('main').getByRole('link', { name: 'hallo@showcube.de' })).toHaveAttribute('href', 'mailto:hallo@showcube.de');
+  });
+
   test('sind von der Startseite verlinkt und vollständig', async ({ page }) => {
     await page.goto('./');
     await page.locator('footer').getByRole('link', { name: 'Impressum' }).click();
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Impressum');
     for (const text of ['Angaben gemäß § 5 DDG', 'Manuel Schweizer', 'Schloßstr. 42', '88045 Friedrichshafen', 'Einzelunternehmer', 'hallo@showcube.de'])
       await expect(page.locator('main')).toContainText(text);
+    await telefon(page);
     await expect(page.getByRole('link', { name: /kontakt\.html/ })).toHaveAttribute('href', 'kontakt.html');
     await page.getByRole('link', { name: 'Datenschutz' }).click();
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Datenschutzerklärung');
+    await telefon(page);
     for (const text of ['keine Cookies', 'Hostinger', 'Kontaktformular', 'Supabase', 'Frankfurt'])
       await expect(page.locator('main')).toContainText(text);
   });
