@@ -30,6 +30,14 @@ Freie Gestaltung mit Text, Preisliste, Fläche, Kreis, Bild, Video, Logo und QR-
 - Schrift als Rolle (Titel, Text). Zu langer Text wird kleiner, nie abgeschnitten. Unter „Schriftart“ lässt sich ein
   einzelner Text fest auf eine der mitgelieferten Schriften stellen, dann folgt er der Marke nicht mehr. „Drehung in Grad“
   stellt Text schräg, z. B. auf einem Banner.
+- **Drehen direkt auf der Folie:** Ist ein Element gewählt, sitzt mittig über dem Rahmen ein Strich mit einem runden
+  Drehgriff, wie in PowerPoint. Daran ziehen dreht das Element um seine Mitte, mit der Maus oder mit dem Finger. Beim
+  Ziehen steht der Winkel auf dem Element, das Feld „Drehung in Grad“ läuft mit. In der Nähe von 0, 45, 90 Grad und so
+  weiter rastet es ein, mit gedrückter Umschalttaste geht es in Schritten von 15 Grad, und Strg + Z macht es rückgängig.
+  Krumme Werte trägst du weiter im Feld ein. Ist über dem Element kein Platz, sitzt der Griff darunter, bei Elementen
+  über die ganze Höhe innen. Die Drehung gilt für Quer- und Hochkant-Fassung. Gedrehte Elemente wählst du dort an, wo du
+  sie siehst, und beim Ziehen an einer Ecke bleibt die gegenüberliegende Ecke liegen. Den Griff gibt es für ein einzelnes
+  Element, nicht für eine Mehrfachauswahl.
 - **Zeilenabstand und Aufzählungen:** Der Abstand der Zeilen ist pro Text einstellbar (1,12 ist normal). Beginnt eine Zeile
   mit „•“, rückt der Text dahinter ein, und die Folgezeilen stehen sauber darunter.
 - **Preisliste** (Knopf „Preisliste“): eine Zeile pro Eintrag, `Name | Preis` oder `Name | Preis | Beschreibung`. Die Namen

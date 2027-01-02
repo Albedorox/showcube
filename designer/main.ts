@@ -46,6 +46,7 @@ const ICONS: Record<string, string> = {
   up: '<path d="M6 15l6-6 6 6"/>', down: '<path d="M6 9l6 6 6-6"/>', undo: '<path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>',
   upload: '<path d="M12 16V4M7 9l5-5 5 5M4 20h16"/>', download: '<path d="M12 4v12M7 11l5 5 5-5M4 20h16"/>', send: '<path d="M4 12l16-8-6 16-3-7z"/>',
   palette: '<path d="M12 3a9 9 0 1 0 0 18c1.2 0 1.8-.8 1.8-1.7 0-1.2-1-1.6-1-2.6 0-.9.7-1.6 1.7-1.6H17a4 4 0 0 0 4-4C21 6.6 17 3 12 3z"/>',
+  drehen: '<path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20.5 3v4.5H16"/>',
   layout: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M10 10v10"/>', users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6 6 0 0 1 3.5 6"/>',
   wand: '<path d="M4 20L16 8M14 4v2M18 4l-1 1M20 8h-2M19 12l-1-1"/>', lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
 };
@@ -291,6 +292,16 @@ const zusatzTaste = (ev: MouseEvent | KeyboardEvent) => ev.shiftKey || ev.ctrlKe
 const elName = (e: El) => ({ text: 'Text', liste: 'Liste', form: e.form === 'kreis' ? 'Kreis' : 'Fläche', bild: 'Bild', logo: 'Logo', qr: 'QR', video: 'Video' } as any)[e.typ] + (e.typ === 'text' || e.typ === 'qr' || e.typ === 'liste' ? ': ' + (e.text || '').slice(0, 18) : e.name ? ': ' + e.name.slice(0, 24) : '');
 // Rahmen um alle gewählten Elemente (in % der Folie).
 function rahmenVon(list: El[]) { const x = Math.min(...list.map(e => e.x)), y = Math.min(...list.map(e => e.y)); return { x, y, w: Math.max(...list.map(e => e.x + e.w)) - x, h: Math.max(...list.map(e => e.y + e.h)) - y }; }
+// Gedreht wird im Seitenverhältnis der Folie, deshalb rechnet alles in Folienhöhen (1 % Breite = SEITE() % Höhe).
+const SEITE = () => orient === 'hoch' ? 9 / 16 : 16 / 9;
+const drehe = (x: number, y: number, grad: number): [number, number] => { const b = grad * Math.PI / 180, c = Math.cos(b), s = Math.sin(b); return [x * c - y * s, x * s + y * c]; };
+// So viel Platz nimmt ein Element sichtbar ein (in % der Folie): ungedreht sein Feld, gedreht das Rechteck um alle vier Ecken.
+function huelle(e: El) {
+  if (!e.drehung) return e;
+  const a = SEITE(), ecken = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => drehe(i * e.w * a / 2, j * e.h / 2, e.drehung));
+  const w = 2 * Math.max(...ecken.map(p => p[0])) / a, hh = 2 * Math.max(...ecken.map(p => p[1]));
+  return { ...e, x: e.x + e.w / 2 - w / 2, y: e.y + e.h / 2 - hh / 2, w, h: hh };
+}
 // Alle gewählten Elemente gemeinsam verschieben (Pfeiltasten, Felder rechts).
 function gruppeVerschieben(dx: number, dy: number) {
   const ids = gewaehlt(); if (!ids.length || (!dx && !dy)) return; merke(); hochAnlegen();
@@ -345,23 +356,66 @@ function renderSel() {
   if (ids.length === 1) {
     const e = elById(ids[0]);
     overlay.append(h('div', { class: 'sel' + (e.frei ? ' frei' : ''), style: lage(e), 'data-frei': e.frei ? 'Kunde füllt aus: ' + e.frei : null },
-      ['nw', 'ne', 'sw', 'se'].map(k => h('i', { 'data-h': k }))));
+      ['nw', 'ne', 'sw', 'se'].map(k => h('i', { 'data-h': k, style: 'cursor:' + eckZeiger(k, e.drehung || 0) })),
+      h('div', { class: 'dreh ' + drehSeite(e) }, h('span', { 'data-h': 'dreh', title: 'Ziehen dreht das Element. Mit Umschalt in Schritten von 15 Grad.' }, icon('drehen')))));
     return;
   }
   // Mehrfachauswahl: jedes Element mit eigenem Rahmen, darum ein gestrichelter Rahmen für die Gruppe (ohne Griffe).
   const list = ids.map(id => elById(id));
   list.forEach(e => overlay.append(h('div', { class: 'sel mit', style: lage(e) })));
-  overlay.append(h('div', { class: 'gruppe-sel', style: lage(rahmenVon(list)), 'data-anzahl': list.length + ' ausgewählt' }));
+  overlay.append(h('div', { class: 'gruppe-sel', style: lage(rahmenVon(list.map(huelle))), 'data-anzahl': list.length + ' ausgewählt' }));
 }
 const renderAuswahl = () => { renderSel(); renderEig(); renderZeit(); };
-const trifft = (px: number, py: number) => [...els()].reverse().find(x => px >= x.x && px <= x.x + x.w && py >= x.y && py <= x.y + x.h);
+// Welches Element liegt unter dem Zeiger? Gedrehte zählen dort, wo man sie sieht.
+const trifft = (px: number, py: number) => [...els()].reverse().find(e => {
+  const a = SEITE(), [x, y] = drehe((px - e.x - e.w / 2) * a, py - e.y - e.h / 2, -(e.drehung || 0));
+  return Math.abs(x) <= e.w * a / 2 && Math.abs(y) <= e.h / 2;
+});
+// Mauszeiger an den Ecken: zeigt auch bei gedrehten Elementen in die Richtung, in die man zieht.
+const eckZeiger = (k: string, grad: number) => ['ns', 'nesw', 'ew', 'nwse'][Math.round((((k === 'nw' || k === 'se' ? 135 : 45) + grad) % 180 + 180) / 45) % 4] + '-resize';
+// Wo der Drehgriff sitzt: oben über dem Element. Ist dort kein Platz mehr, darunter, und füllt das Element die Höhe, innen.
+function drehSeite(e: El) {
+  const r = rahmen.getBoundingClientRect(), b = rahmen.parentElement.getBoundingClientRect(), weg = e.h / 100 * r.height / 2 + (e.frei ? 38 : 26);
+  const passt = (d: number) => {
+    const [dx, dy] = drehe(0, d * weg, e.drehung || 0), x = r.left + (e.x + e.w / 2) / 100 * r.width + dx, y = r.top + (e.y + e.h / 2) / 100 * r.height + dy;
+    return x - 12 >= b.left && x + 12 <= b.right && y - 12 >= b.top && y + 12 <= b.bottom;
+  };
+  return passt(-1) ? 'oben' : passt(1) ? 'unten' : 'innen';
+}
+// Drehen am Griff wie in PowerPoint: um die Mitte des Elements. Rastet in der Nähe von 0, 45, 90 … Grad ein, mit Umschalt alle 15 Grad.
+// Die Drehung gilt wie im Feld „Drehung in Grad“ für Quer- und Hochkant-Fassung.
+function drehen(ev: PointerEvent, r: DOMRect) {
+  const e = elById(sel); if (!e) return; ev.preventDefault(); merke();
+  const mx = r.left + (e.x + e.w / 2) / 100 * r.width, my = r.top + (e.y + e.h / 2) / 100 * r.height, grad0 = e.drehung || 0;
+  const winkel = (m: PointerEvent) => Math.atan2(m.clientY - my, m.clientX - mx) * 180 / Math.PI, w0 = winkel(ev); let moved = false;
+  const kasten = overlay.querySelector<HTMLElement>('.sel'), anzeige = h('div', { class: 'gradzahl', style: `left:${e.x + e.w / 2}%;top:${e.y + e.h / 2}%` });
+  kasten.classList.add('dreht'); document.documentElement.classList.add('dreht');
+  const mv = (m: PointerEvent) => {
+    if (m.pointerId !== ev.pointerId || !moved && Math.hypot(m.clientX - ev.clientX, m.clientY - ev.clientY) < 3) return;
+    moved = true;
+    let g = grad0 + winkel(m) - w0; const nah = Math.round(g / 45) * 45;
+    g = m.shiftKey ? Math.round(g / 15) * 15 : Math.abs(g - nah) <= 3 ? nah : Math.round(g);
+    g = ((g % 360) + 360) % 360; if (g > 180) g -= 360;
+    beideListen().forEach(l => { const x = l.find(y => y.id === e.id); if (x) { if (g) x.drehung = g; else delete x.drehung; } });
+    kasten.style.transform = `rotate(${g}deg)`; anzeige.textContent = String(g).replace('-', '−') + '°'; if (!anzeige.isConnected) overlay.append(anzeige);
+    const feld = $('eDreh'); if (feld) feld.value = g;
+  };
+  const up = (m: PointerEvent) => {
+    if (m.pointerId !== ev.pointerId) return;
+    removeEventListener('pointermove', mv); removeEventListener('pointerup', up); removeEventListener('pointercancel', up); document.documentElement.classList.remove('dreht');
+    if (moved) { save(); renderEig(); renderListe(); } else undo.pop();
+    renderSel();
+  };
+  addEventListener('pointermove', mv); addEventListener('pointerup', up); addEventListener('pointercancel', up);
+}
 // Ziehen und Größe ändern. Rastet auf 0,5 % ein und an der Mitte der Folie.
 // Mehrere gewählte Elemente bewegen sich gemeinsam, eingerastet wird dann der Rahmen der Gruppe.
 // Ziehen auf freier Fläche zieht ein Auswahlrechteck auf: gewählt wird, was ganz darin liegt.
 function ziehen(ev: PointerEvent) {
   if (ev.button) return;
   const r = rahmen.getBoundingClientRect(), px = (ev.clientX - r.left) / r.width * 100, py = (ev.clientY - r.top) / r.height * 100;
-  const handle = (ev.target as HTMLElement).dataset && (ev.target as HTMLElement).dataset.h, zusatz = zusatzTaste(ev);
+  const handle = (ev.target as Element).closest<HTMLElement>('[data-h]')?.dataset.h, zusatz = zusatzTaste(ev);
+  if (handle === 'dreh') { drehen(ev, r); return; }
   let nurDieses: string | null = null;  // Klick ohne Ziehen in eine Mehrfachauswahl: danach ist nur dieses Element gewählt
   if (!handle) {
     const hit = trifft(px, py);
@@ -373,7 +427,7 @@ function ziehen(ev: PointerEvent) {
   ev.preventDefault(); merke(); hochAnlegen();
   const list = (handle ? [sel] : gewaehlt()).map(id => elById(id)).filter(Boolean), e = list[0];
   if (!e) { undo.pop(); return; }
-  const st = list.map(x => ({ ...x })), box = rahmenVon(st), sx = px, sy = py; let moved = false;
+  const st = list.map(x => ({ ...x })), box = rahmenVon(st), sicht = rahmenVon(st.map(huelle)), mx = sicht.x + sicht.w / 2 - box.x, my = sicht.y + sicht.h / 2 - box.y, sx = px, sy = py; let moved = false;
   const snap = (v: number) => Math.round(v * 2) / 2;
   const mv = (m: PointerEvent) => {
     const dx = (m.clientX - r.left) / r.width * 100 - sx, dy = (m.clientY - r.top) / r.height * 100 - sy;
@@ -381,9 +435,15 @@ function ziehen(ev: PointerEvent) {
     const hilfen: Kid[] = [];
     if (!handle) {
       let nx = snap(box.x + dx), ny = snap(box.y + dy);
-      if (Math.abs(nx + box.w / 2 - 50) < 1.2) { nx = 50 - box.w / 2; hilfen.push(h('div', { class: 'hilfs', style: 'left:50%;top:0;bottom:0;width:1px' })); }
-      if (Math.abs(ny + box.h / 2 - 50) < 1.2) { ny = 50 - box.h / 2; hilfen.push(h('div', { class: 'hilfs', style: 'top:50%;left:0;right:0;height:1px' })); }
+      if (Math.abs(nx + mx - 50) < 1.2) { nx = 50 - mx; hilfen.push(h('div', { class: 'hilfs', style: 'left:50%;top:0;bottom:0;width:1px' })); }
+      if (Math.abs(ny + my - 50) < 1.2) { ny = 50 - my; hilfen.push(h('div', { class: 'hilfs', style: 'top:50%;left:0;right:0;height:1px' })); }
       list.forEach((x, i) => { x.x = st[i].x + nx - box.x; x.y = st[i].y + ny - box.y; });
+    } else if (e.drehung) {
+      // Gedreht: Maus in die Richtung des Elements umrechnen, die gegenüberliegende Ecke bleibt liegen.
+      const s0 = st[0], a = SEITE(), fx = handle.includes('e') ? 1 : -1, fy = handle.includes('s') ? 1 : -1, [lx, ly] = drehe(dx * a, dy, -e.drehung);
+      e.w = Math.max(2, snap(s0.w + fx * lx / a)); e.h = Math.max(2, snap(s0.h + fy * ly));
+      const [vx, vy] = drehe(fx * (e.w - s0.w) * a / 2, fy * (e.h - s0.h) / 2, e.drehung), rund = (v: number) => Math.round(v * 100) / 100;
+      e.x = rund(s0.x + s0.w / 2 + vx / a - e.w / 2); e.y = rund(s0.y + s0.h / 2 + vy - e.h / 2);
     } else {
       const s0 = st[0];
       if (handle.includes('e')) e.w = Math.max(2, snap(s0.w + dx)); if (handle.includes('s')) e.h = Math.max(2, snap(s0.h + dy));
@@ -405,7 +465,7 @@ function auswahlRechteck(ev: PointerEvent, r: DOMRect, sx: number, sy: number) {
     const px = (m.clientX - r.left) / r.width * 100, py = (m.clientY - r.top) / r.height * 100;
     if (!moved && Math.abs(px - sx) < .5 && Math.abs(py - sy) < .5) return; moved = true;
     const x0 = Math.min(sx, px), y0 = Math.min(sy, py), x1 = Math.max(sx, px), y1 = Math.max(sy, py);
-    const drin = els().filter(e => e.x >= x0 - .01 && e.y >= y0 - .01 && e.x + e.w <= x1 + .01 && e.y + e.h <= y1 + .01).map(e => e.id);
+    const drin = els().filter(x => { const e = huelle(x); return e.x >= x0 - .01 && e.y >= y0 - .01 && e.x + e.w <= x1 + .01 && e.y + e.h <= y1 + .01; }).map(e => e.id);
     const ids = [...basis, ...drin.filter(id => !basis.includes(id))];
     sel = ids[ids.length - 1] || null; mehr = ids.length > 1 ? ids : [];
     feld.style.cssText = `left:${x0}%;top:${y0}%;width:${x1 - x0}%;height:${y1 - y0}%`;
@@ -480,7 +540,7 @@ function renderEig() {
         : h('span', { class: 'small' }, 'Hochkant nutzt die Querfassung. Oben auf „Hochkant“ stellen und verschieben, dann entsteht eine eigene Fassung.')),
       h('div', { class: 'row' }, h('button', { class: 'btn sm', onclick: () => { merke(); const c = { ...clone(v), id: neueId(), name: v.name + ' (Kopie)' }; M().vorlagen.splice(vi + 1, 0, c); vi++; save(); renderVorlagen(); } }, icon('copy'), 'Duplizieren'),
         h('button', { class: 'btn sm ghost danger', onclick: () => { merke(); M().vorlagen.splice(vi, 1); vi = Math.max(0, vi - 1); waehle(null); save(); renderVorlagen(); toast('Vorlage gelöscht. Strg + Z holt sie zurück.'); } }, icon('trash'), 'Löschen'))),
-      h('div', { class: 'box' }, h('h3', null, 'So geht’s'), h('span', { class: 'small' }, 'Element anklicken, ziehen, an den Ecken die Größe ändern. Mit Umschalt oder Strg + Klick wählst du mehrere Elemente und schiebst sie zusammen, ebenso mit einem Rahmen, den du auf freier Fläche aufziehst. Pfeiltasten schieben, Entf löscht, Strg + D verdoppelt, Strg + A wählt alles, Strg + Z macht rückgängig. Farben und Schriften sind Rollen der Marke: ändert sich die Marke, ändert sich die Vorlage mit.')));
+      h('div', { class: 'box' }, h('h3', null, 'So geht’s'), h('span', { class: 'small' }, 'Element anklicken, ziehen, an den Ecken die Größe ändern, am runden Griff darüber drehen (mit Umschalt in Schritten von 15 Grad). Mit Umschalt oder Strg + Klick wählst du mehrere Elemente und schiebst sie zusammen, ebenso mit einem Rahmen, den du auf freier Fläche aufziehst. Pfeiltasten schieben, Entf löscht, Strg + D verdoppelt, Strg + A wählt alles, Strg + Z macht rückgängig. Farben und Schriften sind Rollen der Marke: ändert sich die Marke, ändert sich die Vorlage mit.')));
     return;
   }
   const num = (k: keyof El, label: string, step = .5) => { const id = 'n' + k; return h('div', null, h('label', { for: id }, label), h('input', { type: 'number', id, step, value: Math.round(((e as any)[k] ?? 0) * 10) / 10, onchange: (ev: any) => setze(k, +ev.target.value) })); };
@@ -678,7 +738,7 @@ function renderVorlagen() {
   buehne = h('canvas'); overlay = h('div', { style: 'position:absolute;inset:0' });
   rahmen = h('div', { class: 'rahmen' + (orient === 'hoch' ? ' hoch' : ''), onpointerdown: ziehen, onpointermove: (ev: PointerEvent) => {
     if (ev.buttons) return; const r = rahmen.getBoundingClientRect(), px = (ev.clientX - r.left) / r.width * 100, py = (ev.clientY - r.top) / r.height * 100;
-    const hit = [...els()].reverse().find(x => px >= x.x && px <= x.x + x.w && py >= x.y && py <= x.y + x.h); rahmen.style.cursor = hit ? 'move' : 'default';
+    rahmen.style.cursor = trifft(px, py) ? 'move' : 'default';
   } }, buehne, overlay);
   main.replaceChildren(h('div', { class: 'editor' }, listeEl, h('div', { class: 'mitte' }, werkEl, h('div', { class: 'buehne' }, rahmen), zeitEl), eigEl));
   renderListe(); renderWerkzeuge(); renderEig(); renderSel(); renderZeit();

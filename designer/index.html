@@ -140,6 +140,18 @@ header.top { position: sticky; top: 0; z-index: 20; display: flex; align-items: 
 .sel i { position: absolute; width: 11px; height: 11px; background: #fff; border: 1.5px solid var(--sel); border-radius: 3px; pointer-events: auto; }
 .sel i[data-h="nw"] { left: -6px; top: -6px; cursor: nwse-resize; } .sel i[data-h="ne"] { right: -6px; top: -6px; cursor: nesw-resize; }
 .sel i[data-h="sw"] { left: -6px; bottom: -6px; cursor: nesw-resize; } .sel i[data-h="se"] { right: -6px; bottom: -6px; cursor: nwse-resize; }
+/* Drehgriff: Strich und rundes Symbol mittig über der Auswahl. Das Feld zum Anfassen ist größer als das Symbol (Finger). */
+.dreh { position: absolute; left: 50%; width: 0; --strich: 14px; } .sel.frei .dreh { --strich: 26px; }
+.dreh::before { content: ""; position: absolute; left: -.75px; width: 1.5px; height: var(--strich); background: var(--sel); }
+.dreh.oben { top: 0; } .dreh.oben::before { bottom: 0; } .dreh.unten { bottom: 0; } .dreh.unten::before, .dreh.innen::before { top: 0; } .dreh.innen { top: 0; }
+.dreh [data-h] { position: absolute; left: -12px; width: 24px; height: 24px; box-sizing: border-box; display: grid; place-items: center; border: 1.5px solid var(--sel); border-radius: 50%; background: #fff; color: var(--sel); box-shadow: 0 1px 4px rgba(0,0,0,.3); pointer-events: auto; cursor: grab; }
+.dreh.oben [data-h] { bottom: var(--strich); } .dreh.unten [data-h], .dreh.innen [data-h] { top: var(--strich); }
+.dreh [data-h]::before { content: ""; position: absolute; inset: -6px; border-radius: 50%; }
+.dreh [data-h] svg { width: 14px; height: 14px; stroke-width: 2.6; pointer-events: none; }
+.dreh [data-h]:hover, .sel.dreht .dreh [data-h] { background: var(--sel); color: #fff; }
+.sel.dreht i { visibility: hidden; } html.dreht, html.dreht * { cursor: grabbing !important; }
+.gradzahl { position: absolute; transform: translate(-50%, -50%); background: var(--sel); color: #fff; font: 700 13px var(--font-body); padding: 3px 9px; border-radius: 8px; white-space: nowrap; pointer-events: none; box-shadow: 0 1px 4px rgba(0,0,0,.3); }
+@media (pointer: coarse) { .dreh [data-h]::before { inset: -12px; } }
 .hilfs { position: absolute; background: #ff3d8b; pointer-events: none; }
 .hover { position: absolute; border: 1px dashed var(--sel); pointer-events: none; opacity: .7; }
 .zeit { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 4px; }
