@@ -95,7 +95,24 @@ die genauen Kanten sucht danach der Browser im Bild. Das kostet keine weitere An
   5. Fotos säubern: Balken, Texte, QR-Codes, Logos und Klemmen, die auf einem Foto liegen, werden daraus entfernt. Kleine
      Stellen auf ruhigem Grund werden weich aufgefüllt. Große Stellen und solche über einer Kante (Dachfirst, Fensterrahmen)
      bekommen passende Stücke aus dem Foto, aber nur aus der nächsten Nähe: Hinter einem QR-Code an der Hauswand geht die
-     Wand weiter, dort landen keine Dachziegel.
+     Wand weiter, dort landen keine Dachziegel. Was mit Abstand hinter dem Zeilenende steht, ist keine Schrift: Ein Dach neben
+     einer kurzen letzten Zeile bleibt stehen, auch wenn es so dunkel ist wie der Text.
+
+## Lesbarkeit
+
+Ein Plakat liest man aus der Nähe, einen Bildschirm aus ein paar Metern. Darum weicht die Vorlage bei kleiner Schrift bewusst
+vom Original ab (`lesbar()` in `designer/aufteilung.ts`), ohne dass etwas verrutscht:
+
+- **Stärke:** Dünne Schrift wird kräftiger, kleine Texte mindestens 500, Überschriften mindestens 400.
+- **Größe:** Kleine Texte wachsen, soweit daneben Platz ist, höchstens auf das 1,4-Fache. Blöcke bleiben gleich hoch. Spalten mit
+  fast gleicher Schrift werden gleich groß.
+- **Kontrast:** Kleiner Text hebt sich mindestens 7:1 vom Grund ab, soweit das geht. Markenfarben bleiben unverändert.
+
+Bleibt die Schrift trotzdem klein, steht unter dem Ergebnis, aus wie vielen Metern man sie auf einem 43-Zoll-Bildschirm noch gut
+liest. Gedrehte und winzige Texte (Bildnachweis) bleiben, wie sie sind. Die Selbstkontrolle vergleicht ohne diesen Schritt.
+
+Die Vorschau im Designer zeichnet so fein wie das Display, auch beim Hineinzoomen mit zwei Fingern (höchstens Full HD). Der Player
+zeichnet in Full HD. Auf einem Full-HD-Bildschirm ist das Punkt für Punkt scharf, auf einem 4K-Bildschirm wird es hochgerechnet.
 
 ## Selbstkontrolle
 
