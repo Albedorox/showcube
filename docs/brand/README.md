@@ -209,4 +209,5 @@ ShowCube redet wie ein freundlicher Profi am Tresen: klar, direkt, ohne Fachchin
 
 - Website: https://showcube.de
 - E-Mail: hallo@showcube.de (Interessenten), info@showcube.de (allgemein)
+- Telefon: +49 1567 9849305
 - Domain, Postfächer und Hosting: Hostinger, siehe [../deployment.md](../deployment.md)

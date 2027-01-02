@@ -51,7 +51,9 @@ Auf GitHub Pages läuft kein PHP. Dort kann das Formular nicht senden und zeigt 
 `impressum.html` (Angaben nach § 5 DDG, Einzelunternehmer Manuel Schweizer, Friedrichshafen) und
 `datenschutz.html` (keine Cookies, kein Tracking, Hosting bei Hostinger, Kontaktformular, Panel mit Supabase in
 Frankfurt). Verlinkt im Fuß der Startseite, der Vorschaltseite „Bald da“ und der drei Seiten selbst.
-Ändert sich etwas an Adresse, Hosting oder Diensten, beide Seiten anpassen. Gemeinsames Aussehen: `assets/seiten.css`.
+Die Telefonnummer +49 1567 9849305 steht im Impressum, in der Datenschutzerklärung und unter dem Kontaktformular, jeweils
+als Link zum Antippen, dazu in `docs/brand/`.
+Ändert sich etwas an Adresse, Telefonnummer, Hosting oder Diensten, beide Seiten anpassen. Gemeinsames Aussehen: `assets/seiten.css`.
 
 ## Tests
 
