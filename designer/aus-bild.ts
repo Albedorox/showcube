@@ -17,7 +17,7 @@ import { neueId, punktZeilen, EINZUG, type DesignVorlage, type El, type Farbe } 
 import { hatTransparenz } from '../shared/bild';
 import { SCHRIFTEN, type Marke } from '../shared/marke';
 import { BildAnalyse, type Ausschnitt, type Kasten } from './bild-ebenen';
-import { drinAnteil, lesbar, verrutscht } from './aufteilung';
+import { angleichen, drinAnteil, lesbar, verrutscht } from './aufteilung';
 import { DISP, BODY } from '../shared/templates';
 import { hatServer, verbinden, type SupabaseClient } from '../shared/cloud';
 
@@ -40,6 +40,7 @@ export interface RohEl {
 export interface Erkennung { name: string; hintergrund: string; verlauf?: string | null; farben?: Record<string, string>; elemente: RohEl[];
   kontext?: { branche: string; art: string; stil: string };      // worum es geht: „Gastronomie“, „Speisekarte“, „Kreidetafel, Vintage“
   hintergrund_art?: 'farbe' | 'verlauf' | 'struktur' | 'foto';
+  ausschnitt?: Kasten | null;                                    // nur dieser Teil des Bildes wird zur Vorlage (Prozent), null = alles
   hinweis?: string | null; }                                     // z. B. Wasserzeichen einer Bildagentur
 
 /** Ein geladenes Bild: Original als Leinwand (für Ausschnitte) und Maße. */
@@ -132,7 +133,8 @@ let messCtx: CanvasRenderingContext2D = null;
 function messen(zeilen: string[], familie: string, gewicht: number) {
   messCtx ||= document.createElement('canvas').getContext('2d'); messCtx.font = `${gewicht} 100px ${familie}`;
   const pz = punktZeilen(zeilen.join('\n')), m = pz.map(t => messCtx.measureText(t.text || ' '));
-  return { breite: Math.max(1, ...m.map((x, i) => x.width + (pz[i].ein ? EINZUG * 100 : 0))), auf: Math.max(1, ...m.map(x => x.actualBoundingBoxAscent)), ab: Math.max(0, ...m.map(x => x.actualBoundingBoxDescent)) };
+  return { vor: Math.min(...m.map((x, i) => pz[i].ein ? EINZUG * 100 : -x.actualBoundingBoxLeft)), breite: Math.max(1, ...m.map((x, i) => x.width + (pz[i].ein ? EINZUG * 100 : 0))), auf: Math.max(1, ...m.map(x => x.actualBoundingBoxAscent)), ab: Math.max(0, ...m.map(x => x.actualBoundingBoxDescent)),
+    oben: m[0].actualBoundingBoxAscent, unten: m[m.length - 1].actualBoundingBoxDescent };
 }
 /** Schriften für „Schriften wie im Bild“ vor dem ersten Messen laden, sonst misst der Browser eine Ersatzschrift. */
 export const schriftenLaden = () => document.fonts ? Promise.allSettled(SCHRIFTEN.flatMap(f => [400, 700].map(g => document.fonts.load(`${g} 20px "${f.name}"`)))) : Promise.resolve();
@@ -173,6 +175,32 @@ export function vorlageAusErkennung(erk: Erkennung, q: Quelle, m: Marke, opt: Op
   const zeigbar = roh.filter(e => e.art !== 'entfernen'), ids = zeigbar.map(() => neueId()), idGrund = neueId();
   const kleineSchrift = hauptschrift(roh);
 
+  const schriftVon = (e: RohEl) => { const s = kleineSchrift(e); return opt.schriften === 'bild' && s && SCHRIFTEN.some(f => f.name === s) ? s : undefined; };
+  const textMessen = (e: RohEl) => {
+    const roher: Kasten = { x: z(e.x), y: z(e.y), w: z(e.w), h: z(e.h) };
+    const gross = !!e.grossbuchstaben, orig = (e.text || e.beispiel || '').trim().split('\n').map(t => gross ? t.toUpperCase() : t), n = orig.length;
+    const zhP = z(e.zeilenhoehe) > 0 ? z(e.zeilenhoehe) : roher.h / n;
+    const titel = e.schrift ? e.schrift === 'titel' : zhP > 7 || z(e.gewicht, 400) >= 700, gewicht = e.gewicht ? Math.round(Math.max(300, Math.min(900, e.gewicht)) / 100) * 100 : undefined;
+    const schriftart = schriftVon(e), familie = `${schriftart ? `"${schriftart}", ` : ''}${titel ? DISP : BODY}`, M = messen(orig, familie, gewicht || (titel ? 800 : 500));
+    const genau = mess ? mess.a.tinte(e) : null, t = genau || roher, grad = Math.abs(z(e.drehung)) >= 1 && Math.abs(z(e.drehung)) <= 90 ? r1(z(e.drehung)) : 0;
+    // Alles in Pixeln des Originals rechnen, damit Breite und Höhe vergleichbar sind.
+    const B = q.breite / 100, Hp = q.hoehe / 100, my = (t.y + t.h / 2) * Hp; let bw = t.w * B, bh = t.h * Hp, mx = (t.x + t.w / 2) * B;
+    if (grad) {   // aus dem umschließenden Kasten zurück auf Länge und Höhe der Zeile
+      const c = Math.abs(Math.cos(grad * Math.PI / 180)), s = Math.abs(Math.sin(grad * Math.PI / 180)), nenner = c * c - s * s, hoehe = Math.min(bh, n * zhP * Hp);
+      if (Math.abs(nenner) > .3) { const a = (bw * c - bh * s) / nenner, b = (bh * c - bw * s) / nenner; if (a > hoehe * .5 && b > 0) { bw = a; bh = Math.min(b, hoehe * 1.3); } else { bw = Math.max(bw, bh); bh = hoehe; } }
+      else { bw = Math.hypot(bw, bh) - hoehe; bh = hoehe; }
+    }
+    // Größe so wählen, dass die Zeile so breit läuft wie im Original, aber kaum höher wird als dort.
+    const ausBreite = bw / M.breite * 100, ausHoehe = n === 1 && genau ? bh / (M.auf + M.ab) * 100 : Math.min(zhP * Hp, bh / n * 1.15) / ((M.auf + M.ab) || 100) * 100;
+    const gr = Math.max(1, Math.min(ausBreite, ausHoehe * 1.15));
+    // Gemessen ist die Kante der Tinte, gesetzt wird ab dem Buchstaben mit seinem kleinen Vorraum.
+    if (genau && !grad && (e.ausrichtung || 'left') === 'left') mx -= Math.min(M.vor * gr / 100, gr * .15);
+    return { e, gross, n, zh: zhP * Hp, titel, gewicht, schriftart, M, t, grad, B, Hp, bw, bh, mx, my, gr, genau: !!genau };
+  };
+  // Größe jedes Textes im Original messen, dann gleichartige Texte angleichen: Sechs Überschriften, die im Bild gleich groß sind, bleiben es.
+  const masse = new Map<RohEl, ReturnType<typeof textMessen>>(); for (const e of zeigbar) if (e.art === 'text' && (e.text || e.beispiel || '').trim()) masse.set(e, textMessen(e));
+  angleichen([...masse.values()]);
+
   // Ein Layout für eine Folie im Seitenverhältnis az bauen. starr = Original im Ganzen verkleinert in die Mitte stellen.
   const bauen = (az: number, starr = false): El[] => {
   // Die Folie ist 16:9 (oder 9:16), das Original oft nicht. Den übrigen Platz bekommen Lücken und randlose Fotos, Texte, Logos
@@ -181,12 +209,19 @@ export function vorlageAusErkennung(erk: Erkennung, q: Quelle, m: Marke, opt: Op
   const dehnbar = (e: RohEl) => !starr && ((fx < 1 && dehnt(e, 'x')) || (fy < 1 && dehnt(e, 'y')));
   const gx = starr ? (v: number) => 50 + (v - 50) * fx : verteilung(zeigbar, 'x', fx), gy = starr ? (v: number) => 50 + (v - 50) * fy : verteilung(zeigbar, 'y', fy);
   const zelle = (k: Kasten): Kasten => ({ x: gx(k.x), y: gy(k.y), w: gx(k.x + k.w) - gx(k.x), h: gy(k.y + k.h) - gy(k.y) });
-  const proportional = (k: Kasten): Kasten => { const c = zelle(k); return { x: c.x + (c.w - k.w * fx) / 2, y: c.y + (c.h - k.h * fy) / 2, w: k.w * fx, h: k.h * fy }; };
+  // Was im Original am Rand klebt (Kopfbalken, angeschnittenes Motiv), klebt auch auf der Folie am Rand. Sonst bliebe dort ein Streifen Hintergrund.
+  const anlegen = (v: number, l: number, lage: number, zl: number, f: number) => starr || l >= 99 ? lage + (zl - l * f) / 2 : v < .8 ? 0 : v + l > 99.2 ? 100 - l * f : lage + (zl - l * f) / 2;
+  const proportional = (k: Kasten): Kasten => { const c = zelle(k); return { x: anlegen(k.x, k.w, c.x, c.w, fx), y: anlegen(k.y, k.h, c.y, c.h, fy), w: k.w * fx, h: k.h * fy }; };
+  // Ein Balken von Rand zu Rand (auch schräg oder mit Muster) geht auf der breiteren Folie wieder von Rand zu Rand.
+  const band = (k: Kasten) => !starr && fx < 1 && k.x < .8 && k.x + k.w > 99.2 && k.h < 35;
   // Text auf einem Banner oder Kreis wandert mit, sonst säße er nach dem Strecken daneben. Auf einer Fläche oder einem
   // gestreckten Foto (neu = null) gilt die normale Verteilung.
-  const traeger: { alt: Kasten; neu: Kasten | null }[] = [];
-  const traegerVon = (k: Kasten) => { const t = traeger.filter(t => drinAnteil(k, t.alt) > .8).sort((a, b) => a.alt.w * a.alt.h - b.alt.w * b.alt.h)[0]; return t && t.neu ? t : null; };
-  const mitTraeger = (k: Kasten): Kasten => { const t = traegerVon(k); return t ? { x: t.neu.x + (k.x - t.alt.x) * fx, y: t.neu.y + (k.y - t.alt.y) * fy, w: k.w * fx, h: k.h * fy } : zelle(k); };
+  const traeger: { alt: Kasten; neu: Kasten | null; nr: number }[] = [];
+  const traegerVon = (k: Kasten, nr = Infinity) => { const t = traeger.filter(t => t.nr < nr && drinAnteil(k, t.alt) > .8 && (nr === Infinity || k.w * k.h < t.alt.w * t.alt.h * .8)).sort((a, b) => a.alt.w * a.alt.h - b.alt.w * b.alt.h)[0]; return t && t.neu ? t : null; };
+  const aufTraeger = (t: { alt: Kasten; neu: Kasten | null }, k: Kasten): Kasten => ({ x: t.neu.x + (k.x - t.alt.x) * fx, y: t.neu.y + (k.y - t.alt.y) * fy, w: k.w * fx, h: k.h * fy });
+  const mitTraeger = (k: Kasten): Kasten => { const t = traegerVon(k); return t ? aufTraeger(t, k) : zelle(k); };
+  // Dasselbe für Bilder und Formen: nur was weiter hinten liegt, trägt.
+  const platz = (k: Kasten, e: RohEl, sonst = proportional): Kasten => { const t = traegerVon(k, roh.indexOf(e)); return t ? aufTraeger(t, k) : sonst(k); };
   const grSkala = (az < 1 ? 1 / az : 1) * fy;   // gr = Prozent der kürzeren Folienseite: quer die Höhe, hochkant die Breite
   // Ein randloses Foto wird beschnitten. Der Ausschnitt rückt so, dass QR-Code und Störer wieder über ihrer alten Stelle liegen.
   // Was über ruhigem Himmel lag, zählt dabei kaum: Dort fällt die aufgefüllte Stelle nicht auf.
@@ -200,7 +235,6 @@ export function vorlageAusErkennung(erk: Erkennung, q: Quelle, m: Marke, opt: Op
   };
   const els: El[] = [], anzahl = zeigbar.length, schritt = Math.min(.15, 2.4 / Math.max(1, anzahl)); let k = 0;
   const start = () => r1(.1 + (k++) * schritt);
-  const schriftVon = (e: RohEl) => { const s = kleineSchrift(e); return opt.schriften === 'bild' && s && SCHRIFTEN.some(f => f.name === s) ? s : undefined; };
   const lage = (b: Kasten) => { const x = r1(Math.max(0, Math.min(99, b.x))), y = r1(Math.max(0, Math.min(99, b.y))); return { x, y, w: r1(Math.max(.5, Math.min(100 - x, b.w))), h: r1(Math.max(.5, Math.min(100 - y, b.h))) }; };
 
   // Leerer Hintergrund mit seiner Struktur. In Markenfarben zählt nur die Farbe, ein Foto bleibt ein Foto.
@@ -210,15 +244,15 @@ export function vorlageAusErkennung(erk: Erkennung, q: Quelle, m: Marke, opt: Op
   // Erst die Träger (Bilder, Kreise) ausschneiden, damit Texte davon wissen.
   const teile = new Map<RohEl, Ausschnitt>();
   if (mess) for (const [i, e] of roh.entries()) {
-    if (e.art === 'flaeche') traeger.push({ alt: e, neu: null });
-    if (e.art === 'kreis') traeger.push({ alt: e, neu: proportional(e) });
+    if (e.art === 'flaeche') traeger.push({ alt: e, neu: null, nr: i });
+    if (e.art === 'kreis') traeger.push({ alt: e, neu: platz(e, e), nr: i });
     if (e.bild || !(e.art === 'bild' || e.art === 'linien' || (e.art === 'logo' && !m.logo))) continue;
     const ganz = e.w >= 95 && e.h >= 95, frei = e.art === 'linien' || (opt.freistellen && !!e.freistellen && !ganz);
     // Was als eigene Ebene wiederkommt, aus dem Ausschnitt nehmen: Texte immer, Formen nur, wenn sie davor liegen.
     const deckend = roh.filter((t, j) => j > i && (t.art === 'kreis' || t.art === 'flaeche') && (t.deckkraft == null || t.deckkraft >= .98));
     const weg = opt.textWeg ? roh.filter((t, j) => t !== e && ueberlappt(t, e) && ((t.art === 'text' || t.art === 'liste') ? !deckend.some(f => drinAnteil(t, f) > .99) : t.art === 'entfernen' || (j > i && (t.art === 'kreis' || t.art === 'flaeche' || (!frei && (t.art === 'qr' || ((t.art === 'bild' || t.art === 'logo') && drinAnteil(t, e) > .7 && t.w * t.h < e.w * e.h * .4))))))) : [];
     const a = mess.einmal(`${i}|${frei}|${opt.textWeg}`, () => mess.a.ausschneiden(e, frei, weg)); teile.set(e, a);
-    if (e.art !== 'linien' && !ganz) traeger.push({ alt: a, neu: dehnbar(e) ? null : proportional(a) });
+    if (e.art !== 'linien' && !ganz) traeger.push({ alt: a, neu: dehnbar(e) || band(a) ? null : platz(a, e), nr: i });
   }
 
   for (const [nr, e] of zeigbar.entries()) {
@@ -229,24 +263,11 @@ export function vorlageAusErkennung(erk: Erkennung, q: Quelle, m: Marke, opt: Op
     const anim = (a: El['anim'], dauer = .8): Partial<El> => opt.animieren ? { anim: a, start: a === 'kenburns' ? 0 : start(), dauer } : {};
     if (e.art === 'text') {
       const txt = ((opt.beispiele && e.beispiel) || e.text || '').trim(); if (!txt) continue;
-      const gross = !!e.grossbuchstaben, orig = (e.text || txt).trim().split('\n').map(t => gross ? t.toUpperCase() : t), n = orig.length;
-      const zhP = z(e.zeilenhoehe) > 0 ? z(e.zeilenhoehe) : roher.h / n;
-      const titel = e.schrift ? e.schrift === 'titel' : zhP > 7 || z(e.gewicht, 400) >= 700, gewicht = e.gewicht ? Math.round(Math.max(300, Math.min(900, e.gewicht)) / 100) * 100 : undefined;
-      const schriftart = schriftVon(e), familie = `${schriftart ? `"${schriftart}", ` : ''}${titel ? DISP : BODY}`, M = messen(orig, familie, gewicht || (titel ? 800 : 500));
-      const genau = mess ? mess.a.tinte(e) : null, t = genau || roher, grad = Math.abs(z(e.drehung)) >= 1 && Math.abs(z(e.drehung)) <= 90 ? r1(z(e.drehung)) : 0;
-      // Alles in Pixeln des Originals rechnen, damit Breite und Höhe vergleichbar sind.
-      const B = q.breite / 100, Hp = q.hoehe / 100; let bw = t.w * B, bh = t.h * Hp; const mx = (t.x + t.w / 2) * B, my = (t.y + t.h / 2) * Hp;
-      if (grad) {   // aus dem umschließenden Kasten zurück auf Länge und Höhe der Zeile
-        const c = Math.abs(Math.cos(grad * Math.PI / 180)), s = Math.abs(Math.sin(grad * Math.PI / 180)), nenner = c * c - s * s, hoehe = Math.min(bh, n * zhP * Hp);
-        if (Math.abs(nenner) > .3) { const a = (bw * c - bh * s) / nenner, b = (bh * c - bw * s) / nenner; if (a > hoehe * .5 && b > 0) { bw = a; bh = Math.min(b, hoehe * 1.3); } else { bw = Math.max(bw, bh); bh = hoehe; } }
-        else { bw = Math.hypot(bw, bh) - hoehe; bh = hoehe; }
-      }
-      // Größe so wählen, dass die Zeile so breit läuft wie im Original, aber kaum höher wird als dort.
-      const ausBreite = bw / M.breite * 100, ausHoehe = n === 1 && genau ? bh / (M.auf + M.ab) * 100 : Math.min(zhP * Hp, bh / n * 1.15) / ((M.auf + M.ab) || 100) * 100;
-      const gr = Math.max(1, Math.min(ausBreite, ausHoehe * 1.15)), breite = Math.max(bw, M.breite * gr / 100) * 1.06 + gr * .1;
-      // Zeilenabstand wie im Original: von der ersten bis zur letzten Zeile gemessen.
-      const zeilenabstand = n > 1 && !e.hinterlegt ? Math.round(Math.max(.95, Math.min(1.9, (bh - (M.auf + M.ab) * gr / 100) / (n - 1) / gr)) * 100) / 100 : undefined, hoehe = Math.max(n * gr * Math.max(1.14, (zeilenabstand || 0) * 1.01), n > 1 ? bh : 0);
-      const ausr = e.ausrichtung || 'left', mitte = e.vertikal === 'mitte' || n > 1 || !!grad;
+      const { gross, n, titel, gewicht, schriftart, M, t, grad, B, Hp, bw, bh, mx, my, gr, genau } = masse.get(e), breite = Math.max(bw, M.breite * gr / 100) * 1.06 + gr * .1;
+      // Zeilenabstand wie im Original: von der ersten bis zur letzten Zeile gemessen. Ob die letzte Zeile ein g oder p hat, macht dabei einen Unterschied.
+      const randZeilen = genau ? M.oben + M.unten : M.auf + M.ab;
+      const zeilenabstand = n > 1 && !e.hinterlegt ? Math.round(Math.max(.95, Math.min(1.9, (bh - randZeilen * gr / 100) / (n - 1) / gr)) * 100) / 100 : undefined, hoehe = Math.max(n * gr * Math.max(1.14, (zeilenabstand || 0) * 1.01), n > 1 ? bh : 0);
+      const ausr = grad && n === 1 ? 'center' : e.ausrichtung || 'left', mitte = e.vertikal === 'mitte' || n > 1 || !!grad;
       const y = mitte ? my - hoehe / 2 : e.vertikal === 'unten' ? my + bh / 2 - hoehe : my - bh / 2 + M.auf * gr / 100 - .9 * gr;
       const tr = traegerVon({ x: mx / B - t.w / 2, y: my / Hp - t.h / 2, w: t.w, h: t.h }), nx = (v: number) => tr ? tr.neu.x + (v - tr.alt.x) * fx : gx(v), ny = tr ? tr.neu.y + (my / Hp - tr.alt.y) * fy : gy(my / Hp);
       // Neben dem Träger darf die Breite wachsen (die Folie ist meist breiter als das Original), darauf schrumpft sie mit.
@@ -267,19 +288,19 @@ export function vorlageAusErkennung(erk: Erkennung, q: Quelle, m: Marke, opt: Op
         gr: r1(Math.min(zh / (M.auf + M.ab) * 100, abst / 1.1) * grSkala), gewicht: e.gewicht ? Math.round(Math.max(300, Math.min(900, e.gewicht)) / 100) * 100 : undefined, gross: e.grossbuchstaben || undefined,
         farbe: farbeFuer(e.farbe, m, immer) || 'hell', frei: opt.felder ? (e.feld || 'Preisliste') : undefined, ...anim('blende') });
     } else if (e.art === 'flaeche' || e.art === 'kreis') {
-      els.push({ ...grund, ...(e.art === 'kreis' ? lage(proportional(roher)) : {}), typ: 'form', form: e.art === 'kreis' ? 'kreis' : undefined, fuell: farbeFuer(e.fuellung || e.farbe, m, immer) || 'primaer',
+      els.push({ ...grund, ...(e.art === 'kreis' ? lage(platz(roher, e)) : {}), typ: 'form', form: e.art === 'kreis' ? 'kreis' : undefined, fuell: farbeFuer(e.fuellung || e.farbe, m, immer) || 'primaer',
         ecken: e.art === 'flaeche' && z(e.ecken) > 0 ? r1(Math.min(50, z(e.ecken))) : undefined, ...anim(e.art === 'kreis' ? 'pop' : 'blende', e.art === 'kreis' ? .7 : .6) });
     } else if (e.art === 'logo' && m.logo) {
-      els.push({ ...grund, ...lage(proportional(roher)), typ: 'logo', ausr: roher.x + roher.w / 2 < 40 ? 'left' : roher.x + roher.w / 2 > 60 ? 'right' : 'center', ...anim('blende') });
+      els.push({ ...grund, ...lage(platz(roher, e)), typ: 'logo', ausr: roher.x + roher.w / 2 < 40 ? 'left' : roher.x + roher.w / 2 > 60 ? 'right' : 'center', ...anim('blende') });
     } else if (e.art === 'linien') {
       const a = teile.get(e); if (!a || !a.frei) continue;   // nicht sauber zu trennen: lieber weglassen als ein Kasten mit Hintergrund
-      els.push({ ...grund, ...lage(zelle(a)), typ: 'bild', bild: a.bild, passt: 'fill', name: e.beschreibung || 'Linien', ...(opt.animieren ? { anim: 'blende', start: 0, dauer: .6 } : {}) });
+      els.push({ ...grund, ...lage(platz(a, e, zelle)), typ: 'bild', bild: a.bild, passt: 'fill', name: e.beschreibung || 'Linien', ...(opt.animieren ? { anim: 'blende', start: 0, dauer: .6 } : {}) });
     } else if (e.art === 'bild' || e.art === 'logo') {
-      const a = teile.get(e), bild = e.bild || a?.bild; if (!bild) continue;
-      els.push({ ...grund, ...(ganz ? {} : lage((dehnbar(e) ? zelle : proportional)(a || roher))), typ: 'bild', bild, passt: ganz || dehnbar(e) ? 'cover' : 'contain', fokus: a && dehnbar(e) ? fokusFuer(nr, a) : undefined, ecken: !a?.frei && z(e.ecken) > 0 ? r1(Math.min(50, z(e.ecken))) : undefined,
+      const a = teile.get(e), bild = e.bild || a?.bild, quer = band(a || roher); if (!bild) continue;
+      els.push({ ...grund, ...(ganz ? {} : lage(dehnbar(e) || quer ? zelle(a || roher) : platz(a || roher, e))), typ: 'bild', bild, passt: ganz || dehnbar(e) ? 'cover' : quer ? 'fill' : 'contain', fokus: a && dehnbar(e) ? fokusFuer(nr, a) : undefined, ecken: !a?.frei && z(e.ecken) > 0 ? r1(Math.min(50, z(e.ecken))) : undefined,
         frei, ...anim(ganz ? 'kenburns' : 'zoom') });
     } else if (e.art === 'qr') {
-      const b = mess ? proportional(roher) : zelle(roher), s = Math.max(b.w, b.h);
+      const b = mess ? platz(roher, e) : zelle(roher), s = Math.max(b.w, b.h);
       els.push({ ...grund, typ: 'qr', text: /^https?:\/\//.test(e.text || '') ? e.text : 'https://showcube.de', ...lage(mess ? b : { ...b, w: s, h: s }), farbe: farbeFuer(e.farbe, m, immer) || 'dunkel', fuell: farbeFuer(e.fuellung, m, immer) || 'hell',
         frei: opt.felder ? (e.feld || 'Link') : undefined, ...anim('zoom') });
     }
@@ -462,8 +483,8 @@ const MELDUNGEN: Record<string, string> = {
 };
 export class KiFehler extends Error { constructor(public code: string, text: string) { super(text); } }
 
-/** roh = Antwort der KI in Pixeln, analyse = Nummer der Buchung: beides geht beim Nachbessern an die Edge Function zurück. */
-export interface KiAntwort { erkennung: Erkennung; rest: number | null; roh?: unknown; analyse?: string; kosten?: number; geaendert?: boolean; }
+/** quelle = das Bild, auf das sich erkennung und roh beziehen: das Original oder der Ausschnitt, um den es geht. roh = Antwort der KI in Pixeln, analyse = Nummer der Buchung: beides geht beim Nachbessern an die Edge Function zurück. */
+export interface KiAntwort { quelle: Quelle; wunsch?: string; erkennung: Erkennung; rest: number | null; roh?: unknown; analyse?: string; kosten?: number; geaendert?: boolean; }
 const anfrage = async (body: object): Promise<any> => {
   if (!hatServer) throw new KiFehler('KI_NICHT_EINGERICHTET', MELDUNGEN.KI_NICHT_EINGERICHTET);
   const { data, error } = await client().functions.invoke('vorlage-aus-bild', { body });
@@ -475,10 +496,36 @@ const anfrage = async (body: object): Promise<any> => {
   if (!data?.erkennung?.elemente) throw new KiFehler('KI_FEHLER', 'Die Antwort der KI war unvollständig.');
   return data;
 };
-export async function kiErkennen(q: Quelle): Promise<KiAntwort> { const d = await anfrage(fuerKi(q)); return { ...d, rest: d.rest ?? null }; }
+export const MAX_WUNSCH = 300;   // wie in der Edge Function (anleitung.ts)
+/** wunsch = was der Nutzer dazu geschrieben hat, zum Beispiel „Nur die Karte Health Kurse“. */
+export async function kiErkennen(q: Quelle, wunsch = ''): Promise<KiAntwort> {
+  const b = fuerKi(q), w = wunsch.trim().slice(0, MAX_WUNSCH), d = await anfrage(w ? { ...b, wunsch: w } : b);
+  return zuschneiden({ ...d, quelle: q, wunsch: w || undefined, rest: d.rest ?? null }, b);
+}
+/** Soll nur ein Teil des Bildes zur Vorlage werden, das Bild auf diesen Teil zuschneiden und alle Kästen darauf umrechnen. Danach ist der Ausschnitt für alle
+ *  weiteren Schritte (Messen, Vergleichen, Nachbessern) das Original. bild = Maße, in denen die KI das ganze Bild gesehen hat. */
+export function zuschneiden(a: KiAntwort, bild: { breite: number; hoehe: number }): KiAntwort {
+  const s = a.erkennung.ausschnitt, q = a.quelle; if (!s) return a;
+  const x = Math.round(s.x / 100 * q.cv.width), y = Math.round(s.y / 100 * q.cv.height), w = Math.round(s.w / 100 * q.cv.width), h = Math.round(s.h / 100 * q.cv.height); if (w < 40 || h < 40) return a;
+  const cv = document.createElement('canvas'); cv.width = w; cv.height = h; cv.getContext('2d').drawImage(q.cv, -x, -y);
+  const quelle: Quelle = { ...q, cv, breite: q.breite * w / q.cv.width, hoehe: q.hoehe * h / q.cv.height };
+  // Was mit seiner Mitte außerhalb liegt, gehört zum Nachbarn. Was übersteht, wird am Rand des Ausschnitts abgeschnitten.
+  const teil = (v: number, l: number, von: number, g: number) => { const a = Math.max(0, (v - von) / g * 100), b = Math.min(100, (v + l - von) / g * 100); return [a, Math.max(0, b - a)]; };
+  const drin = (v: number, l: number, von: number, g: number) => v + l / 2 > von && v + l / 2 < von + g, bleibt = a.erkennung.elemente.map(e => drin(e.x, e.w, s.x, s.w) && drin(e.y, e.h, s.y, s.h));
+  const elemente = a.erkennung.elemente.filter((_, i) => bleibt[i]).map(e => {
+    const [ex, ew] = teil(e.x, e.w, s.x, s.w), [ey, eh] = teil(e.y, e.h, s.y, s.h);
+    return { ...e, x: ex, y: ey, w: ew, h: eh, ...(e.zeilenhoehe ? { zeilenhoehe: e.zeilenhoehe / s.h * 100 } : {}) };
+  });
+  // Die Rohantwort in Pixeln geht beim Nachbessern zurück. Sie muss zum zugeschnittenen Bild in seiner neuen Größe passen.
+  const r = a.roh as any, k = kiMasse(w, h), fx = k.w / (s.w / 100 * bild.breite), fy = k.h / (s.h / 100 * bild.hoehe), ax = s.x / 100 * bild.breite, ay = s.y / 100 * bild.hoehe;
+  const px = (v: number, von: number, f: number, max: number) => Math.round(Math.max(0, Math.min(max, (v - von) * f)));
+  const roh = r?.elemente?.length === bleibt.length ? { ...r, ausschnitt: { links: 0, oben: 0, rechts: k.w, unten: k.h }, elemente: r.elemente.filter((_: any, i: number) => bleibt[i]).map((e: any) => ({
+    ...e, links: px(e.links, ax, fx, k.w), rechts: px(e.rechts, ax, fx, k.w), oben: px(e.oben, ay, fy, k.h), unten: px(e.unten, ay, fy, k.h), ...(e.zeilenhoehe ? { zeilenhoehe: Math.round(e.zeilenhoehe * fy) } : {}) })) } : a.roh;
+  return { ...a, quelle, roh, erkennung: { ...a.erkennung, ausschnitt: null, elemente } };
+}
 /** Original und Nachbau noch einmal zeigen und gezielt ändern lassen. stellen = auffällige Kästen in Prozent. */
-export async function kiNachbessern(q: Quelle, a: KiAntwort, nachbau: HTMLCanvasElement, stellen: Kasten[]): Promise<KiAntwort> {
-  const b = fuerKi(q), url = nachbau.toDataURL('image/jpeg', .85), X = (v: number) => Math.round(v / 100 * b.breite), Y = (v: number) => Math.round(v / 100 * b.hoehe);
-  const d = await anfrage({ ...b, korrektur: { analyse: a.analyse, roh: a.roh, nachbau: url.slice(url.indexOf(',') + 1), stellen: stellen.map(s => [X(s.x), Y(s.y), X(s.x + s.w), Y(s.y + s.h)]) } });
+export async function kiNachbessern(a: KiAntwort, nachbau: HTMLCanvasElement, stellen: Kasten[]): Promise<KiAntwort> {
+  const b = fuerKi(a.quelle), url = nachbau.toDataURL('image/jpeg', .85), X = (v: number) => Math.round(v / 100 * b.breite), Y = (v: number) => Math.round(v / 100 * b.hoehe);
+  const d = await anfrage({ ...b, ...(a.wunsch ? { wunsch: a.wunsch } : {}), korrektur: { analyse: a.analyse, roh: a.roh, nachbau: url.slice(url.indexOf(',') + 1), stellen: stellen.map(s => [X(s.x), Y(s.y), X(s.x + s.w), Y(s.y + s.h)]) } });
   return { ...a, erkennung: d.erkennung, roh: d.roh, kosten: d.kosten, geaendert: d.geaendert };
 }

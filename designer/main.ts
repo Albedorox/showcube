@@ -4,7 +4,7 @@ import { fontsReady, TEMPLATES } from '../shared/templates';
 import { BAUSTEINE, bausteinSlide, type Baustein } from '../shared/bausteine';
 import { neueMarke, markeAusDatei, markeAlsDatei, useMarke, logoBild, farbenAusBild, kontrast, SCHRIFTEN, UEBERGAENGE, type Marke } from '../shared/marke';
 import { bildKlein } from '../shared/bild';
-import { quelleLaden, erkennungAusSvg, vorlageAusErkennung, zusammenfassung, kiStand, kiErkennen, kiMoeglich, KiFehler, schriftenLaden, STANDARD, type Quelle, type Erkennung, type Optionen, type KiStand } from './aus-bild';
+import { quelleLaden, erkennungAusSvg, vorlageAusErkennung, zusammenfassung, kiStand, kiErkennen, kiMoeglich, KiFehler, schriftenLaden, MAX_WUNSCH, STANDARD, type Quelle, type Erkennung, type Optionen, type KiStand } from './aus-bild';
 import { lesbarBis } from './aufteilung';
 import { selbstkontrolle, GUT, RUNDEN, type Kontrolle } from './pruefung';
 import { drawDesign, STARTER, ANIMS, FARBROLLEN, leereVorlage, neueId, animEnde, farbe, type DesignVorlage, type El, type ElTyp } from '../shared/design';
@@ -702,31 +702,31 @@ addEventListener('keydown', (e: KeyboardEvent) => {
 // Logik und KI-Aufruf: designer/aus-bild.ts. Die Optionen wirken sofort auf das Ergebnis, ohne neue Analyse.
 function ausBildOeffnen() {
   const dlg: HTMLDialogElement = h('dialog', { class: 'dlg', 'aria-labelledby': 'abTitel' });
-  let q: Quelle | null = null, erk: Erkennung | null = null, opt: Optionen = { ...STANDARD }, laeuft = false, fehler: { code: string; text: string } | null = null;
-  let stand: KiStand | null = null, rest: number | null = null, quelleUrl = '', kontrolle: Kontrolle | null = null, phase = '';
-  const ergebnis = () => erk && q ? vorlageAusErkennung(erk, q, M(), opt) : null;
+  let q: Quelle | null = null, teil: Quelle | null = null, wunsch = '', erk: Erkennung | null = null, opt: Optionen = { ...STANDARD }, laeuft = false, fehler: { code: string; text: string } | null = null;
+  let stand: KiStand | null = null, rest: number | null = null, quelleUrl = '', teilUrl = '', kontrolle: Kontrolle | null = null, phase = '';
+  const ergebnis = () => erk && q ? vorlageAusErkennung(erk, teil || q, M(), opt) : null;
   const zu = () => { dlg.close(); };
   dlg.addEventListener('close', () => dlg.remove());
   const kiLaden = () => { if (!kiMoeglich) return; kiStand().then(s => { stand = s; zeichne(); }, () => {}); };
   const waehleDatei = async (f: File | undefined) => {
-    if (!f) return; fehler = null; erk = null; kontrolle = null;
+    if (!f) return; fehler = null; erk = null; kontrolle = null; teil = null;
     try { q = await quelleLaden(f); quelleUrl = q.cv.toDataURL('image/png'); }
     catch (e) { q = null; fehler = { code: 'DATEI', text: (e as Error).message || 'Die Datei konnte nicht gelesen werden.' }; }
     zeichne();
   };
   const ohneKi = async () => {
-    if (!q?.svg) return; laeuft = true; fehler = null; kontrolle = null; phase = ''; zeichne();
+    if (!q?.svg) return; laeuft = true; fehler = null; kontrolle = null; teil = null; phase = ''; zeichne();
     try { await schriftenLaden(); erk = await erkennungAusSvg(q); } catch (e) { fehler = { code: 'SVG', text: 'Die SVG-Datei ließ sich nicht zerlegen: ' + (e as Error).message }; }
     laeuft = false; zeichne();
   };
   const mitKi = async () => {
     if (!q) return; laeuft = true; fehler = null; phase = ''; zeichne();
     try {
-      const bild = q, [r] = await Promise.all([kiErkennen(bild), schriftenLaden()]); rest = r.rest; if (stand && r.rest != null) stand = { ...stand, genutzt: (stand.grenze ?? 0) - r.rest };
+      const [r] = await Promise.all([kiErkennen(q, wunsch), schriftenLaden()]); rest = r.rest; if (stand && r.rest != null) stand = { ...stand, genutzt: (stand.grenze ?? 0) - r.rest };
       // Selbstkontrolle: mit dem Original vergleichen, nur bei Auffälligkeiten nachbessern lassen. Geht dabei etwas schief, gilt das erste Ergebnis.
       phase = 'Das Ergebnis wird mit dem Original verglichen …'; zeichne();
-      const k = await selbstkontrolle(bild, r, M(), daten, n => { phase = `Noch nicht gut genug. Die KI bessert nach (Runde ${n} von höchstens ${RUNDEN}) …`; zeichne(); }).catch(() => null);
-      erk = (k?.antwort || r).erkennung; kontrolle = k;
+      const k = await selbstkontrolle(r, M(), daten, n => { phase = `Noch nicht gut genug. Die KI bessert nach (Runde ${n} von höchstens ${RUNDEN}) …`; zeichne(); }).catch(() => null);
+      erk = (k?.antwort || r).erkennung; kontrolle = k; teil = r.quelle === q ? null : r.quelle; if (teil) teilUrl = teil.cv.toDataURL('image/png');
     }
     catch (e) { fehler = e instanceof KiFehler ? { code: e.code, text: e.message } : { code: 'KI_FEHLER', text: 'Die KI ist gerade nicht erreichbar.' }; }
     laeuft = false; zeichne();
@@ -768,14 +768,17 @@ function ausBildOeffnen() {
       const knoepfe = h('div', { class: 'row' },
         svg ? h('button', { class: 'btn primary', disabled: laeuft, onclick: ohneKi }, icon('layout'), 'Ebenen übernehmen (ohne KI)') : null,
         h('button', { class: 'btn' + (svg ? '' : ' primary'), disabled: laeuft || !kiMoeglich || stand?.pro === false || stand?.angemeldet === false, onclick: mitKi }, icon('wand'), erk && !svg ? 'Noch einmal erkennen' : 'Mit KI erkennen', h('span', { class: 'badge pro' }, 'Pro')));
+      // Steht immer direkt über dem Knopf, der ihn mitschickt. Ohne KI gibt es niemanden, der ihn liest.
+      const wunschFeld = kiMoeglich && !svg ? h('label', { class: 'ab-wunsch' }, 'Hinweis an die KI (optional)',
+        h('textarea', { rows: 2, maxlength: MAX_WUNSCH, placeholder: 'Zum Beispiel: Nur die Karte „Health Kurse“ übernehmen', oninput: (ev: any) => { wunsch = ev.target.value; } }, wunsch)) : null;
       const meter = r && !laeuft ? lesbarBis((r.hoch && r.vorlage.hoch) || r.vorlage.quer) : null;
       const rechts = laeuft ? h('div', { class: 'ab-platz', role: 'status' }, h('span', { class: 'ab-spinner', 'aria-hidden': 'true' }), svg && !stand?.pro ? 'Ebenen werden gelesen …' : phase || 'Die KI liest das Bild. Das dauert meist 30 bis 90 Sekunden.')
         : r ? leinwand((x, w, hh, t) => { useMarke(M()); drawDesign(x, w, hh, daten(M()), opt.animieren ? t : 99, r.vorlage, {}, { platz: true }); }, 5, true)
-        : h('div', { class: 'ab-platz' + (fehler ? ' mit-fehler' : '') }, fehler ? fehlerText() : svg ? 'SVG erkannt. Die Ebenen lassen sich direkt lesen.' : 'Noch nicht erkannt.', knoepfe);
+        : h('div', { class: 'ab-platz' + (fehler ? ' mit-fehler' : '') }, fehler ? fehlerText() : svg ? 'SVG erkannt. Die Ebenen lassen sich direkt lesen.' : 'Noch nicht erkannt.', wunschFeld, knoepfe);
       if (r && !laeuft && rechts.tagName === 'CANVAS') { rechts.classList.add('ab-bild'); rechts.classList.toggle('hoch', r.hoch); rechts.setAttribute('aria-label', 'Ergebnis: ' + zusammenfassung(r.vorlage)); rechts.style.aspectRatio = r.hoch ? '9 / 16' : '16 / 9'; }
       inhalt = h('div', { class: 'ab-inhalt' },
         h('div', { class: 'ab-vergleich' },
-          h('figure', null, h('figcaption', null, 'Original'), h('img', { class: 'ab-bild', src: quelleUrl, alt: 'Original: ' + q.name })),
+          h('figure', null, h('figcaption', null, teil && r ? 'Original, dieser Ausschnitt' : 'Original'), h('img', { class: 'ab-bild', src: teil && r ? teilUrl : quelleUrl, alt: 'Original: ' + q.name })),
           h('figure', null, h('figcaption', null, 'Ergebnis'), rechts)),
         r ? h('p', { class: 'ab-ergebnis' }, h('b', null, r.vorlage.name), ' · ', zusammenfassung(r.vorlage), rest != null ? ` · noch ${rest} Analysen diesen Monat` : '') : null,
         r && erk?.kontext ? h('p', { class: 'small ab-kontext' }, 'Erkannt: ', [erk.kontext.branche, erk.kontext.art, erk.kontext.stil].filter(Boolean).join(' · ')) : null,
@@ -794,7 +797,7 @@ function ausBildOeffnen() {
           check('felder', 'Preise, Überschriften und Fotos als Felder freigeben', opt.felder, v => opt.felder = v),
           check('animieren', 'Animationen vorschlagen', opt.animieren, v => opt.animieren = v),
           check('textWeg', 'Texte und Formen aus ausgeschnittenen Bildern entfernen', opt.textWeg, v => opt.textWeg = v)),
-        r ? knoepfe : null,
+        r && !laeuft ? wunschFeld : null, r ? knoepfe : null,
         q.art === 'bild' || erk ? kiZeile() : null);
     }
     const fuss = h('div', { class: 'dlg-fuss' },
