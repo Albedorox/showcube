@@ -16,6 +16,27 @@ export function verrutscht(els: El[], original: El[]): boolean {
   }));
 }
 
+/** Gleichartige Texte angleichen. Jeder Text wird einzeln gemessen, und weil die Ersatzschrift andere Buchstabenbreiten hat, kämen gleich große
+ *  Überschriften sonst verschieden groß heraus. Gleichartig heißt: gleiche Schrift, Rolle und Stärke und im Original fast dieselbe Zeilenhöhe.
+ *  Linke Kanten, die fast übereinander liegen, kommen auf eine Linie. Ändert gr und mx. */
+export interface Mass { e: { ausrichtung?: string | null; hinterlegt?: string | null }; titel: boolean; gross: boolean; schriftart?: string; gewicht?: number; zh: number; grad: number; gr: number; mx: number; bw: number; B: number }
+export function angleichen(alle: Mass[]) {
+  const mitte = (a: number[]) => a.slice().sort((x, y) => x - y)[a.length >> 1];
+  const frei = new Set(alle);
+  for (const a of alle.slice().sort((x, y) => x.gr - y.gr)) {
+    if (!frei.has(a)) continue;
+    const g = [...frei].filter(b => b.titel === a.titel && b.gross === a.gross && b.schriftart === a.schriftart && Math.abs((b.gewicht || 400) - (a.gewicht || 400)) <= 100 && Math.abs(b.grad - a.grad) < 3
+      && Math.max(a.zh, b.zh) / Math.min(a.zh, b.zh) < 1.16 && b.gr / a.gr < 1.25);
+    g.forEach(b => frei.delete(b)); const gr = Math.min(mitte(g.map(b => b.gr)), a.gr * 1.15); g.forEach(b => b.gr = gr);
+  }
+  const links = alle.filter(a => !a.grad && (a.e.ausrichtung || 'left') === 'left').map(a => ({ a, x: a.mx - a.bw / 2 })).sort((p, q) => p.x - q.x);
+  for (let i = 0; i < links.length;) {
+    let j = i; while (j < links.length && links[j].x - links[i].x < links[i].a.B * .9) j++;
+    const x = mitte(links.slice(i, j).map(l => l.x)); for (const l of links.slice(i, j)) l.a.mx += x - l.x;
+    i = j;
+  }
+}
+
 const ZIEL = 3.2;   // kleine Schrift darf bis hierher wachsen (Prozent der kürzeren Seite, 35 Punkte auf Full HD)
 /** Plakate liest man aus der Nähe, einen Bildschirm aus ein paar Metern. Darum macht dieser Schritt kleine und dünne Schrift lesbarer, ohne dass etwas
  *  verrutscht: kräftiger, dunkler oder heller als der Grund und so groß, wie daneben Platz ist. Blöcke bleiben gleich hoch, die Zeilen rücken

@@ -23,7 +23,10 @@ Darum: SVG ohne KI für alle, Bilder mit KI im Pro-Plan.
 
 1. Designer → „Vorlagen“ → unter „Neue Vorlage anlegen“ **„Aus Bild erzeugen“** (mit Pro-Zeichen).
 2. Bild oder SVG hineinziehen oder wählen. Links steht das Original.
-3. SVG: **„Ebenen übernehmen (ohne KI)“**. Bild: **„Mit KI erkennen“** (dauert meist 30 bis 90 Sekunden).
+3. SVG: **„Ebenen übernehmen (ohne KI)“**. Bild: **„Mit KI erkennen“** (dauert meist 30 bis 90 Sekunden). Darüber steht ein
+   freies Feld **„Hinweis an die KI (optional)“**: „Nur die Karte „Health Kurse“ übernehmen“ oder „Ohne das Logo unten“. Will
+   der Hinweis nur einen Teil des Bildes, zeigt das Fenster links diesen Ausschnitt, und nur er wird zur Vorlage. Bei einem
+   Bildschirmfoto lässt die KI Statusleiste und Navigationsleiste auch ohne Hinweis weg.
 4. ShowCube vergleicht das Ergebnis selbst mit dem Original und lässt die KI nachbessern, wenn etwas fehlt oder falsch
    sitzt (siehe „Selbstkontrolle“).
 5. Rechts steht das Ergebnis, mit Animation. Darunter steht, was die KI verstanden hat („Erkannt: Gastronomie ·
@@ -75,6 +78,14 @@ die genauen Kanten sucht danach der Browser im Bild. Das kostet keine weitere An
   - Arten: Text, Preisliste, Bild (mit „freistellen“), Linien und Rahmen, Fläche, Kreis, Logo, QR-Code. Jede Art hat nur
     ihre eigenen Felder. Dazu kommt **entfernen** für alles, was nur mit auf der Aufnahme ist (Plakatklemmen, Klebeband,
     Nägel): Es wird keine Ebene und verschwindet aus dem Foto. Wasserzeichen und Bildnachweise gehören nie dazu.
+  - **Ausschnitt:** Die KI nennt den Bereich, um den es geht, meist das ganze Bild. Ist er kleiner, schneidet der Designer das Bild
+    darauf zu (`zuschneiden()` in `designer/aus-bild.ts`). Ab dann ist der Ausschnitt das Original, auch beim Vergleichen und
+    Nachbessern.
+  - **Gestaltete Schriftzüge** (ein „NEU“ mit abgeriebener Farbe, Pinselschrift, 3D-Buchstaben) sind ein Bild und kein Text, weil
+    keine Schrift sie wiedergibt. Was der Betrieb regelmäßig ändert (Angebot, Produkt, Preis, Datum), bleibt Text, auch wenn die
+    Buchstaben etwas Struktur haben.
+  - **Der Hinweis des Nutzers** ist fremde Eingabe: höchstens 300 Zeichen, ohne Steuerzeichen und spitze Klammern (`wunschVon()`).
+    Er steht als Wunsch im Auftrag, das Format der Antwort und die Regel zu Wasserzeichen ändert er nicht.
   - Die Schriften stehen mit kurzer Beschreibung in `SCHRIFT_HILFE`. Ein Test prüft, dass die Liste zu `shared/marke.ts` passt.
 - **Datenbank:** Migration `20261121160000_ki_vorlage.sql`. Tabelle `abos` (Stufe `cloud` oder `pro` pro Betrieb,
   Kontingent `ki_grenze`, Standard 50 im Monat), Tabelle `ki_analysen` (wer, wann, Modell, Tokens). Betriebe können ihre
@@ -85,11 +96,19 @@ die genauen Kanten sucht danach der Browser im Bild. Das kostet keine weitere An
   gleichen die Lücken und randlose Fotos aus: Texte, Logos und Motive behalten Form und Abstand, ein Foto am Rand wird etwas
   beschnitten statt verkleinert, und Überschriften bleiben in ihrem Balken. Ist das Bild so voll, dass dafür kein Platz ist
   (Speisekarte), wird gleichmäßig verteilt. Den Zeilenabstand übernimmt der Text aus dem Original.
+  Was im Original am Rand klebt (Kopfbalken, angeschnittenes Motiv), klebt auch auf dem Bildschirm am Rand. Was auf einem Balken
+  oder Motiv liegt, wandert mit.
+- **Gleichartige Texte:** Jeder Text wird einzeln gemessen. Weil die Ersatzschrift andere Buchstabenbreiten hat, kämen gleich große
+  Überschriften sonst verschieden groß heraus. Texte mit gleicher Schrift, Rolle, Stärke und fast gleicher Zeilenhöhe bekommen
+  darum dieselbe Größe, und linke Kanten, die fast übereinander liegen, kommen auf eine Linie (`angleichen()` in `designer/aufteilung.ts`).
 - **Bildanalyse im Browser:** `designer/bild-ebenen.ts`, ohne KI, dauert ein bis drei Sekunden:
   1. Farbe des Hintergrunds an jeder Stelle schätzen (auch mit Verlauf und dunklen Rändern).
   2. Zusammenhängende Teile finden, die sich davon abheben, und dem passenden Element zuordnen. Daraus kommen die echten
-     Kanten von Texten und Motiven.
+     Kanten von Texten und Motiven. Auf einer Farbfläche zählt deren Farbe als Hintergrund: Ein weißer Haken auf einem roten
+     Feld wird gegen das Rot gemessen, nicht gegen das weiße Papier daneben.
   3. Motive freistellen: Was außen Hintergrund ist, wird durchsichtig, was das Motiv einschließt, bleibt deckend.
+     Eine Unterlage, die fast so dunkel ist wie der Grund (Tuch unter der Brezel auf der Tafel), erkennt der Browser an ihrer
+     Struktur und lässt sie am Motiv. Dasselbe gilt für dunkle Seiten des Motivs.
   4. Leeren Hintergrund bauen: bei Tafel, Papier oder Holz mit derselben Struktur, bei einem Foto mit aufgefüllten Stellen,
      bei einer Farbe oder einem Verlauf reicht die Einstellung der Folie.
   5. Fotos säubern: Balken, Texte, QR-Codes, Logos und Klemmen, die auf einem Foto liegen, werden daraus entfernt. Kleine
@@ -207,6 +226,9 @@ kosten also meist höchstens etwa 12 €, im ungünstigsten Fall 25 €.
   Echte Retusche bräuchte eine Bild-KI.
 - Wasserzeichen von Bildagenturen werden erkannt und gemeldet, aber nicht entfernt: Das Bild braucht dann eine Lizenz.
 - Logos: Hat die Marke ein Logo, wird das erkannte Logo zur Logo-Ebene (zeigt das Markenlogo), sonst wird es ausgeschnitten.
+- Ein Schriftzug, der als Bild kommt, lässt sich verschieben und in der Größe ändern, aber nicht umschreiben. Wer das will, löscht
+  ihn und setzt einen Text.
+- Eine Unterlage ohne jede Struktur, die genauso dunkel ist wie der Hintergrund, kann der Browser nicht vom Grund unterscheiden.
 - PDF fehlt noch.
 - Echte KI-Antworten laufen in keinem automatischen Test. Die Tests stellen die Antwort nach (`tests/dateien/ki-antwort.json`
   zu `plakat.jpg`, `ki-antwort-tafel.json` zu `speisetafel.jpg`, beide Bilder selbst gezeichnet; das Maklerplakat im Hochformat zeichnet der Test selbst).

@@ -7,6 +7,7 @@
 //    worum es geht, Hintergrund, Farben und alle Elemente (Text, Preisliste, Bild, Linien, Flächen …) mit Lage in Pixeln,
 //    umgerechnet in Prozent für den Designer,
 // 4. trägt Modell, Tokens und Kosten ein. Klappt etwas nicht, wird die Buchung zurückgenommen.
+// Mit „wunsch“ kann der Nutzer in einem Satz sagen, was er haben will („Nur die Karte Health Kurse“). wunschVon() kürzt und säubert ihn.
 //
 // Selbstkontrolle: Der Designer vergleicht das Ergebnis im Browser mit dem Original. Weicht es zu stark ab, schickt er mit
 // „korrektur“ den Nachbau und die erste Antwort noch einmal. Die KI bessert dann gezielt nach, zur selben Buchung, höchstens
@@ -23,7 +24,7 @@
 //   KI_GRENZE_CENT     optional, höchste KI-Kosten pro Generierung in US-Cent samt Nachbesserungen, Standard 50
 import Anthropic from 'npm:@anthropic-ai/sdk@1.8.0';
 import { createClient } from 'npm:@supabase/supabase-js@2';
-import { auftrag, KORREKTUR_SCHEMA, korrekturAuftrag, korrigieren, SCHEMA, SYSTEM, umrechnen } from './anleitung.ts';
+import { auftrag, KORREKTUR_SCHEMA, korrekturAuftrag, korrigieren, SCHEMA, SYSTEM, umrechnen, wunschVon } from './anleitung.ts';
 import { eingabe, kosten, MAX_RUNDEN, maxAntwort } from './kosten.ts';
 
 const MODELL = Deno.env.get('KI_MODELL') || 'claude-opus-5-6';
@@ -59,7 +60,7 @@ Deno.serve(async (req) => {
   if (werFehler || !wer?.user || wer.user.is_anonymous) return fehler(401, 'KI_NICHT_ANGEMELDET', 'Bitte mit deinem ShowCube-Konto anmelden.');
 
   // deno-lint-ignore no-explicit-any
-  let body: { bild?: string; medientyp?: string; breite?: number; hoehe?: number; korrektur?: { analyse?: string; roh?: any; nachbau?: string; stellen?: number[][] } };
+  let body: { bild?: string; medientyp?: string; breite?: number; hoehe?: number; wunsch?: string; korrektur?: { analyse?: string; roh?: any; nachbau?: string; stellen?: number[][] } };
   try { body = await req.json(); } catch (_) { return fehler(400, 'KI_ANFRAGE', 'Die Anfrage ist kein JSON.'); }
   const bild = (body.bild || '').replace(/^data:[^,]+,/, '');
   const typ = (ARTEN as readonly string[]).includes(body.medientyp || '') ? body.medientyp as typeof ARTEN[number] : null;
@@ -68,6 +69,7 @@ Deno.serve(async (req) => {
 
   const breite = Math.round(body.breite || 0), hoehe = Math.round(body.hoehe || 0);
   if (!(breite > 0 && hoehe > 0)) return fehler(400, 'KI_ANFRAGE', 'Breite und Höhe des Bildes fehlen.');
+  const wunsch = wunschVon(body.wunsch), bitte = auftrag(breite, hoehe, wunsch);
 
   const key = Deno.env.get('ANTHROPIC_API_KEY');
   if (!key) return fehler(503, 'KI_NICHT_EINGERICHTET', 'Die KI ist noch nicht eingerichtet (Schlüssel fehlt).');
@@ -84,7 +86,7 @@ Deno.serve(async (req) => {
     if (!k.analyse || !nachbau || nachbau.length > MAX_BILD || !Array.isArray(k.roh?.elemente) || k.roh.elemente.length > 250 || JSON.stringify(k.roh).length > 120_000) return fehler(400, 'KI_ANFRAGE', 'Die Angaben zum Nachbessern sind unvollständig.');
     const { data: a } = await admin.from('ki_analysen').select('id, runden, kosten_cent, tokens_ein, tokens_aus, betrieb_id').eq('id', k.analyse).eq('user_id', wer.user.id).eq('ok', true).gte('erstellt', new Date(Date.now() - 30 * 60_000).toISOString()).maybeSingle();
     if (!a) return fehler(404, 'KI_ANALYSE', 'Zu diesem Bild gibt es keine frische Analyse.');
-    const text = korrekturAuftrag(breite, hoehe, k.roh, stellen), bisher = Number(a.kosten_cent ?? GRENZE);
+    const text = korrekturAuftrag(breite, hoehe, k.roh, stellen, wunsch), bisher = Number(a.kosten_cent ?? GRENZE);
     const ein = eingabe([[breite, hoehe], [1280, 1280]], SYSTEM.length + text.length), max = maxAntwort(MODELL, ein, GRENZE - bisher, 16000);
     if (a.runden >= MAX_RUNDEN || max < 3000) return fehler(409, 'KI_GENUG', 'Mehr Nachbesserungen sind für dieses Bild nicht vorgesehen.');
     // Runde und Höchstkosten vorab eintragen. Bricht etwas ab, bleibt die Grenze trotzdem gewahrt. runden im Filter: nie zwei gleichzeitig.
@@ -120,7 +122,7 @@ Deno.serve(async (req) => {
   try {
     const msg = await claude.beta.messages.stream({
       model: MODELL,
-      max_tokens: Math.max(8000, maxAntwort(MODELL, eingabe([[breite, hoehe]], SYSTEM.length), GRENZE, 32000)),   // auch der erste Durchgang bleibt unter der Grenze
+      max_tokens: Math.max(8000, maxAntwort(MODELL, eingabe([[breite, hoehe]], SYSTEM.length + bitte.length), GRENZE, 32000)),   // auch der erste Durchgang bleibt unter der Grenze
       ...rueckfall,
       thinking: { type: 'adaptive' },
       output_config: { effort: AUFWAND, format: { type: 'json_schema', schema: SCHEMA } },
@@ -129,7 +131,7 @@ Deno.serve(async (req) => {
         role: 'user',
         content: [
           original,
-          { type: 'text', text: auftrag(breite, hoehe) },
+          { type: 'text', text: bitte },
         ],
       }],
     }, { signal: AbortSignal.timeout(ZEIT) }).finalMessage();

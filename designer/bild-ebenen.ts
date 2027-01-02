@@ -159,6 +159,27 @@ function weiten(m: Uint8Array, w: number, h: number, r: number) {
   for (let x = 0; x < w; x++) for (let y = 0, bis = -1; y < h + r; y++) { if (y < h && a[y * w + x]) bis = y + r; const z = y - r; if (z >= 0 && bis >= z) b[z * w + x] = 1; }
   return b;
 }
+/** Anteil der gesetzten Punkte im Quadrat um jeden Punkt. */
+function weichzeichnen(m: Uint8Array, w: number, h: number, r: number) {
+  const a = new Float32Array(m.length), b = new Float32Array(m.length);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let s = 0; for (let u = -r; u <= r; u++) s += m[y * w + klemme(x + u, 0, w - 1)]; a[y * w + x] = s / (2 * r + 1); }
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let s = 0; for (let u = -r; u <= r; u++) s += a[klemme(y + u, 0, h - 1) * w + x]; b[y * w + x] = s / (2 * r + 1); }
+  return b;
+}
+const schrumpfen = (m: Uint8Array, w: number, h: number, r: number) => weiten(m.map(v => v ? 0 : 1), w, h, r).map(v => v ? 0 : 1);
+/** Wo das Bild eine Oberfläche hat (Tuch, Stein, Brett), auch wenn sie im Mittel so dunkel oder hell ist wie der Grund: Die Helligkeit schwankt dort
+ *  auf engem Raum deutlich stärker als auf dem leeren Grund. Schmale Streifen (Kratzer, der Rand neben einer harten Kante) zählen nicht. */
+export function oberflaeche(d: Uint8ClampedArray, w: number, h: number, leer: (i: number) => boolean): Uint8Array {
+  const r = Math.max(3, Math.round(Math.max(w, h) / 300)), B = w + 1, s1 = new Float64Array(B * (h + 1)), s2 = new Float64Array(B * (h + 1)), st = new Float32Array(w * h), probe: number[] = [];
+  for (let y = 0; y < h; y++) for (let x = 0, a = 0, b = 0; x < w; x++) { const i = (y * w + x) * 4, l = d[i] * .3 + d[i + 1] * .59 + d[i + 2] * .11; a += l; b += l * l; const k = (y + 1) * B + x + 1; s1[k] = s1[k - B] + a; s2[k] = s2[k - B] + b; }
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const x0 = Math.max(0, x - r), x1 = Math.min(w, x + r + 1), y0 = Math.max(0, y - r) * B, y1 = Math.min(h, y + r + 1) * B, n = (x1 - x0) * (y1 - y0) / B, i = y * w + x;
+    const m = (s1[y1 + x1] - s1[y0 + x1] - s1[y1 + x0] + s1[y0 + x0]) / n; st[i] = Math.sqrt(Math.max(0, (s2[y1 + x1] - s2[y0 + x1] - s2[y1 + x0] + s2[y0 + x0]) / n - m * m));
+    if (!(i % 37) && leer(i)) probe.push(st[i]);
+  }
+  const ab = Math.max(7, median(probe) * 3), m = new Uint8Array(w * h); for (let i = 0; i < m.length; i++) if (st[i] > ab) m[i] = 1;
+  return weiten(schrumpfen(m, w, h, r * 2), w, h, r);   // das Fenster macht jede Kante um r breiter, das geht hier wieder ab
+}
 // Zusammenhängende Inseln (8 Nachbarn). Gibt Nummern pro Pixel (0 = keine) und Kasten und Fläche je Insel.
 interface Insel { x0: number; y0: number; x1: number; y1: number; n: number; }
 function inseln(m: Uint8Array, w: number, h: number): { nr: Int32Array; liste: Insel[] } {
@@ -180,9 +201,12 @@ export class BildAnalyse {
   readonly W: number; readonly H: number; readonly d: Uint8ClampedArray; private cv: HTMLCanvasElement;
   readonly gleichmaessig: boolean;            // gibt es einen Grund, von dem sich Inhalte abheben?
   private grund: Float32Array = null;         // geschätzte Grundfarbe pro Pixel (RGB)
+  private papier: Float32Array = null;        // derselbe Grund ohne die Flächen, die darauf liegen: der leere Hintergrund
   private schwelle = 40;                      // ab diesem Farbabstand ist ein Pixel sicher Inhalt
   private unruhe = 40;                        // ab diesem Farbabstand ist es nicht mehr glatter Grund (Kratzer, Maserung, Inhalt)
   private nr: Int32Array = null; private liste: Insel[] = [];
+  private rau: Uint8Array = null;             // 1 = Oberfläche mit Struktur (siehe oberflaeche)
+  private flach: Uint8Array = null;           // 1 = hier liegt etwas auf einer einfarbigen Fläche: eigener, glatter Grund
   private besitzer: Int32Array = null;        // Insel → Index des Elements, -1 = gehört zu keinem
   private els: RohEl[];
   readonly flecken: Kasten[] = [];            // Stellen, an denen sich das Foto nicht sauber auffüllen ließ (Prozent)
@@ -194,8 +218,11 @@ export class BildAnalyse {
     this.d = c.getImageData(0, 0, this.W, this.H).data; this.els = erk.elemente;
     // Fotos und Farbflächen: Kasten der KI einmal genau auf die Kanten im Bild setzen, damit kein Spalt und kein Rest bleibt.
     for (const e of this.els) if (e.art === 'flaeche' || e.art === 'kreis' || (e.art === 'bild' && !e.freistellen)) Object.assign(e, this.einrasten(e));
+    // Endet ein Motiv laut KI einen Hauch vor dem Bildrand, meint sie den Rand.
+    for (const e of this.els) if (e.art === 'bild' && e.freistellen) { const x0 = e.x < 1.2 ? 0 : e.x, y0 = e.y < 1.2 ? 0 : e.y, x1 = e.x + e.w > 98.8 ? 100 : e.x + e.w, y1 = e.y + e.h > 98.8 ? 100 : e.y + e.h; Object.assign(e, { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }); }
     this.gleichmaessig = erk.hintergrund_art !== 'foto' && this.grundSchaetzen();
-    if (this.gleichmaessig) this.zuordnen();
+    this.papier = this.grund; const lokal = this.gruendeVorOrt();
+    if (this.gleichmaessig || lokal) this.zuordnen();
   }
   private px(e: Kasten, rand = 0) {
     const x0 = klemme(Math.floor(e.x / 100 * this.W - rand), 0, this.W - 1), y0 = klemme(Math.floor(e.y / 100 * this.H - rand), 0, this.H - 1);
@@ -236,19 +263,62 @@ export class BildAnalyse {
         for (let c = 0; c < 3; c++) G[i + c] = (glatt[(y0 * gx + x0) * 3 + c] * (1 - u) + glatt[(y0 * gx + x1) * 3 + c] * u) * (1 - v) + (glatt[(y1 * gx + x0) * 3 + c] * (1 - u) + glatt[(y1 * gx + x1) * 3 + c] * u) * v; } }
     return true;
   }
-  private abstand(i: number) { const { d, grund: G } = this; return d[i * 4 + 3] < 128 ? 0 : Math.hypot(d[i * 4] - G[i * 3], d[i * 4 + 1] - G[i * 3 + 1], d[i * 4 + 2] - G[i * 3 + 2]); }
+  /** Ein weißer Haken auf einem roten Feld hebt sich vom Feld ab, nicht vom weißen Papier daneben. Wo Flächen liegen oder ein Element ringsum von einer
+   *  einzigen anderen Farbe umgeben ist, gilt darum diese Farbe als Grund. Gibt zurück, ob es solche Stellen gibt. */
+  private gruendeVorOrt(): boolean {
+    const { W, H, d } = this, nah = (a: number[], i: number) => Math.hypot(d[i * 4] - a[0], d[i * 4 + 1] - a[1], d[i * 4 + 2] - a[2]);
+    const mitte = (p: number[]) => [0, 1, 2].map(c => median(p.map(i => d[i * 4 + c]))); let n = 0;
+    const setzen = (k: { x0: number; y0: number; x1: number; y1: number }, f: number[], rund = false) => {
+      if (!n) this.grund = this.papier ? this.papier.slice() : new Float32Array(W * H * 3); this.flach ||= new Uint8Array(W * H); n++;
+      const rx = (k.x1 - k.x0) / 2, ry = (k.y1 - k.y0) / 2;
+      for (let y = k.y0; y < k.y1; y++) for (let x = k.x0; x < k.x1; x++) {
+        const i = y * W + x, aussen = rund ? (1 - Math.hypot((x + .5 - k.x0 - rx) / rx, (y + .5 - k.y0 - ry) / ry)) * Math.min(rx, ry) : 9; if (aussen < 0) continue;
+        // Der Rand der Fläche ist vom JPEG verwischt. Er ist kein Inhalt.
+        const rand = rund ? aussen < 3 : (x < k.x0 + 2 && x > 1) || (y < k.y0 + 2 && y > 1) || (x >= k.x1 - 2 && x < W - 2) || (y >= k.y1 - 2 && y < H - 2);
+        this.flach[i] = 1; for (let c = 0; c < 3; c++) this.grund[i * 3 + c] = rand ? d[i * 4 + c] : f[c];
+      }
+    };
+    for (const e of this.els) {
+      const k = this.px(e), p: number[] = [], schritt = Math.max(1, Math.round(Math.sqrt((k.x1 - k.x0) * (k.y1 - k.y0) / 4000)));
+      if (e.art === 'flaeche' || e.art === 'kreis') {
+        if (e.w > 95 && e.h > 95) continue;
+        const u = e.art === 'kreis' ? .15 : 0, ux = (k.x1 - k.x0) * u, uy = (k.y1 - k.y0) * u;
+        for (let y = Math.round(k.y0 + uy); y < k.y1 - uy; y += schritt) for (let x = Math.round(k.x0 + ux); x < k.x1 - ux; x += schritt) p.push(y * W + x);
+        const f = hexRgb(e.fuellung), eigen = f ? p.filter(i => nah(f, i) < 70) : p; if (eigen.length < p.length * .35) continue;
+        const m = mitte(eigen); if (eigen.filter(i => nah(m, i) < 24).length > eigen.length * .85) setzen(k, m, e.art === 'kreis');
+      } else if (!(e.art === 'bild' && !e.freistellen) && e.art !== 'qr' && e.art !== 'entfernen' && e.w * e.h < 2500) {
+        const a = this.px(e, Math.max(3, Math.min(W, H) * .004)), b = this.px(e, Math.max(6, Math.min(W, H) * .01));
+        for (let y = b.y0; y < b.y1; y++) for (let x = b.x0; x < b.x1; x++) if (x < a.x0 || x >= a.x1 || y < a.y0 || y >= a.y1) p.push(y * W + x);
+        if (p.length < 40 || p.some(i => d[i * 4 + 3] < 128)) continue;
+        const m = mitte(p); if (p.filter(i => nah(m, i) < 24).length < p.length * .85) continue;
+        const bisher = this.grund && (this.gleichmaessig || this.flach?.[p[0]]) ? median(p.map(i => Math.hypot(...[0, 1, 2].map(c => this.grund[i * 3 + c] - m[c])))) : 999;
+        if (bisher > 30) setzen(a, m);
+      }
+    }
+    return n > 0;
+  }
+  /** Hat das Element einen bekannten Grund, von dem es sich abhebt? Auf einem Foto nur dort, wo es auf einer Fläche liegt. */
+  private hatGrund(e: Kasten) { const k = this.px(e); return this.gleichmaessig || (!!this.flach && [[k.x0, k.y0], [k.x1 - 1, k.y0], [k.x0, k.y1 - 1], [k.x1 - 1, k.y1 - 1]].every(([x, y]) => this.flach[y * this.W + x])); }
+  private schwelleBei(i: number) { return this.flach?.[i] ? 40 : this.schwelle; }
+  private abstand(i: number) { const { d, grund: G } = this; return d[i * 4 + 3] < 128 || (!this.gleichmaessig && !this.flach[i]) ? 0 : Math.hypot(d[i * 4] - G[i * 3], d[i * 4 + 1] - G[i * 3 + 1], d[i * 4 + 2] - G[i * 3 + 2]); }
 
   // Schritt 2: jede Insel gehört dem kleinsten Kasten, in dem sie zu mindestens 60 % liegt. Schmale Trennlinien kommen zuerst
   // (ihre Punkte lägen sonst auch im Nachbarbild), ein Rahmen um alles nimmt sich die Punkte am Rand und am Ende den Rest.
   private zuordnen() {
-    const { W, H } = this, m = new Uint8Array(W * H); for (let i = 0; i < m.length; i++) if (this.abstand(i) > this.schwelle) m[i] = 1;
+    const { W, H } = this, m = new Uint8Array(W * H); for (let i = 0; i < m.length; i++) if (this.abstand(i) > this.schwelleBei(i)) m[i] = 1;
     const { nr, liste } = inseln(m, W, H); this.nr = nr; this.liste = liste;
     const besitzer = this.besitzer = new Int32Array(liste.length).fill(-1), alle = this.els.map((e, i) => ({ e, i }));
     const rand = (I: Insel) => Math.min(I.x0 / W, I.y0 / H, 1 - I.x1 / W, 1 - I.y1 / H), rahmen = alle.filter(({ e }) => e.art === 'linien' && e.w > 80 && e.h > 80);
     const texte = this.els.filter(e => e.art === 'text' || e.art === 'liste').map(e => this.px(e, Math.min(W, H) * .005)), imText = (I: Insel) => { const x = (I.x0 + I.x1) / 2, y = (I.y0 + I.y1) / 2; return texte.some(t => x > t.x0 && x < t.x1 && y > t.y0 && y < t.y1); };
     for (const { i } of rahmen) liste.forEach((I, k) => { if (k && rand(I) < .06 && Math.max(I.x1 - I.x0, I.y1 - I.y0) < Math.min(W, H) * .02 && !imText(I)) besitzer[k] = i; });
-    const schmal = (e: RohEl) => e.art === 'linien' && Math.min(e.w / 100 * W, e.h / 100 * H) < Math.min(W, H) * .05, rang = (e: RohEl) => schmal(e) ? 0 : e.art === 'linien' ? 2 : 1;
-    for (const { e, i } of alle.sort((a, b) => rang(a.e) - rang(b.e) || a.e.w * a.e.h - b.e.w * b.e.h)) {
+    const schmal = (e: RohEl) => e.art === 'linien' && Math.min(e.w / 100 * W, e.h / 100 * H) < Math.min(W, H) * .05, rang = (e: RohEl) => schmal(e) ? 0 : e.art === 'linien' && e.w * e.h > 1200 ? 2 : 1;
+    // Zierstriche neben einem Motiv gehören ihnen selbst, der letzte Buchstabe einer Zeile, die in ihren Kasten ragt, aber der Schrift.
+    const schrift = this.els.filter(e => e.art === 'text' || e.art === 'liste'), trifft = (a: Kasten, b: Kasten) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+    const gewicht = new Map(this.els.map(e => [e, Math.max(e.w * e.h, ...(e.art === 'linien' ? schrift.filter(t => trifft(t, e)).map(t => t.w * t.h * 1.001) : []))]));
+    // Ein Salzkorn auf der Brezel ist kein Zierstrich, auch wenn es in dessen Kasten liegt: Ringsum ist Motiv, nicht Grund.
+    const eingebettet = (I: Insel) => Math.max(I.x1 - I.x0, I.y1 - I.y0) < Math.min(W, H) * .03 && [[0, 0], [.5, 0], [1, 0], [0, .5], [1, .5], [0, 1], [.5, 1], [1, 1]].filter(([u, v]) => {
+      const x = klemme(Math.round(I.x0 - 4 + u * (I.x1 - I.x0 + 8)), 0, W - 1), y = klemme(Math.round(I.y0 - 4 + v * (I.y1 - I.y0 + 8)), 0, H - 1); return this.abstand(y * W + x) > this.unruhe; }).length > 5;
+    for (const { e, i } of alle.sort((a, b) => rang(a.e) - rang(b.e) || gewicht.get(a.e) - gewicht.get(b.e))) {
       const text = e.art === 'text' || e.art === 'liste', K = this.px(e), k = this.px(e, schmal(e) ? 3 : text ? Math.min(e.h / 100 * H * .25, H * .012) : Math.min(W, H) * .012);
       // Mitte des Kastens: Ein Umriss um den Text (Schild, Banner) lässt sie frei, Schrift nicht.
       const mx = (K.x1 - K.x0) * .2, my = (K.y1 - K.y0) * .25, zahl = new Map<number, [number, number]>();
@@ -257,7 +327,7 @@ export class BildAnalyse {
         if (x > K.x0 + mx && x < K.x1 - mx && y > K.y0 + my && y < K.y1 - my) z[1]++; zahl.set(n, z);
       }
       for (const [n, [c, innen]] of zahl) {
-        const I = liste[n]; if (c < I.n * .6) continue;
+        const I = liste[n]; if (c < I.n * .6 || (e.art === 'linien' && this.schwelle > this.unruhe && eingebettet(I))) continue;
         if (text && I.x1 - I.x0 > (K.x1 - K.x0) * .85 && I.y1 - I.y0 > (K.y1 - K.y0) * .85 && innen < I.n * .05) continue;
         if (e.w > 80 && e.h > 80 && e.art === 'linien' && rand(I) > .07) continue;
         besitzer[n] = i;
@@ -266,13 +336,15 @@ export class BildAnalyse {
   }
   /** Die echten Kanten eines Textes (Kasten um die Buchstaben), oder null, wenn sie sich nicht sicher messen lassen. */
   tinte(e: RohEl): Kasten | null {
-    if (!this.gleichmaessig) return null;
+    if (!this.hatGrund(e)) return null;
     const ich = this.els.indexOf(e), zh = (e.zeilenhoehe || e.h) / 100 * this.H; let x0 = this.W, y0 = this.H, x1 = 0, y1 = 0, n = 0;
     this.liste.forEach((I, k) => {
       if (!k || this.besitzer[k] !== ich || Math.max(I.y1 - I.y0, I.x1 - I.x0) < zh * .22) return;   // Staub und Kratzer zählen nicht
       x0 = Math.min(x0, I.x0); y0 = Math.min(y0, I.y0); x1 = Math.max(x1, I.x1 + 1); y1 = Math.max(y1, I.y1 + 1); n++;
     });
     if (!n) return null;
+    // Die Punkte auf Ä, Ö und Ü sind klein, zählen aber zur Höhe der Zeile. Sonst gerät „Überall“ kleiner als „Faire Preise“.
+    if (/[ÄÖÜ]/.test((e.grossbuchstaben ? (e.text || '').toUpperCase() : e.text || '').split('\n')[0])) { const oben = y0 - zh * .4; this.liste.forEach((I, k) => { if (k && this.besitzer[k] === ich && I.y0 >= oben && I.y0 < y0 && I.x0 >= x0 && I.x1 < x1 && Math.min(I.y1 - I.y0, I.x1 - I.x0) >= zh * .05) y0 = I.y0; }); }
     const k = this.prozent(x0, y0, x1, y1);
     return k.w > e.w * .6 && k.w < e.w * 1.35 && k.h > e.h * .5 && k.h < e.h * 1.6 ? k : null;
   }
@@ -314,13 +386,13 @@ export class BildAnalyse {
   /** Gemessene Grundfarbe (Median), falls es einen gleichmäßigen Grund gibt. */
   grundfarbe(): string | null {
     if (!this.gleichmaessig) return null;
-    const k: number[][] = [[], [], []]; for (let i = 0; i < this.W * this.H; i += 997) for (let c = 0; c < 3; c++) k[c].push(this.grund[i * 3 + c]);
+    const k: number[][] = [[], [], []]; for (let i = 0; i < this.W * this.H; i += 997) for (let c = 0; c < 3; c++) k[c].push(this.papier[i * 3 + c]);
     return '#' + k.map(a => Math.round(median(a)).toString(16).padStart(2, '0')).join('');
   }
 
   /** Motiv ausschneiden. frei = Grund drumherum durchsichtig. weg = Texte und Formen, die als eigene Ebene wiederkommen. */
   ausschneiden(e: RohEl, frei: boolean, weg: RohEl[]): Ausschnitt {
-    return (frei && this.gleichmaessig && this.freigestellt(e, weg)) || this.rechteckig(e, weg);
+    return (frei && this.hatGrund(e) && this.freigestellt(e, weg)) || this.rechteckig(e, weg);
   }
   private freigestellt(e: RohEl, weg: RohEl[]): Ausschnitt | null {
     const { W, H, nr, besitzer, liste } = this, ich = this.els.indexOf(e), linien = e.art === 'linien';
@@ -336,21 +408,26 @@ export class BildAnalyse {
     // Die größte Insel ist das Motiv selbst (der Teller): Sie darf weiter über den Kasten hinausragen als Beiwerk.
     let k0 = 0; for (let k = 1; k < liste.length; k++) if (meine[k] && liste[k].n > (k0 ? liste[k0].n : 0)) k0 = k;
     if (k0 && liste[k0].n > flaeche * .5) { const g = this.px(e, mass * .3), I = liste[k0]; G.x0 = Math.min(G.x0, Math.max(g.x0, I.x0)); G.y0 = Math.min(G.y0, Math.max(g.y0, I.y0)); G.x1 = Math.max(G.x1, Math.min(g.x1, I.x1 + 1)); G.y1 = Math.max(G.y1, Math.min(g.y1, I.y1 + 1)); }
+    const stoff = e.art === 'bild' ? this.unterlage(ich, G, meine, flaeche) : null;
+    if (stoff) { x0 = Math.min(x0, stoff.x0); y0 = Math.min(y0, stoff.y0); x1 = Math.max(x1, stoff.x1); y1 = Math.max(y1, stoff.y1); }
     if (flaeche < (linien ? 8 : e.w * e.h / 1e4 * W * H * .015)) return null;
-    x0 = Math.max(x0, G.x0) - 3; y0 = Math.max(y0, G.y0) - 3; x1 = Math.min(x1, G.x1) + 3; y1 = Math.min(y1, G.y1) + 3;
+    x0 = Math.max(0, Math.max(x0, G.x0) - 3); y0 = Math.max(0, Math.max(y0, G.y0) - 3); x1 = Math.min(W, Math.min(x1, G.x1) + 3); y1 = Math.min(H, Math.min(y1, G.y1) + 3);
     const w = x1 - x0, h = y1 - y0; if (w < 8 || h < 8) return null;
     const drin = (x: number, y: number) => x >= 0 && y >= 0 && x < W && y < H ? y * W + x : -1;
     const S = new Uint8Array(w * h), fremd = new Uint8Array(w * h);
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
       const i = drin(x + x0, y + y0); if (i < 0 || !nr[i]) continue;
-      if (meine[nr[i]]) S[y * w + x] = 1; else if (besitzer[nr[i]] >= 0) fremd[y * w + x] = 1;
+      if (meine[nr[i]]) S[y * w + x] = 1; else if (besitzer[nr[i]] >= 0 && besitzer[nr[i]] !== ich) fremd[y * w + x] = 1;
     }
+    const fest = stoff ? weiten(schrumpfen(S, w, h, 2), w, h, 4) : null;   // das Motiv selbst (ohne einzelne helle Fäden im Tuch), daneben beginnt die Unterlage
+    if (stoff) for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = drin(x + x0, y + y0); if (i >= 0 && stoff.m[i]) S[y * w + x] = 1; }
     let voll: Uint8Array;   // 1 = gehört zum Motiv (deckend)
     if (linien) voll = weiten(S, w, h, 1);
     else {
       // Von außen fluten. Kleine Lücken im Umriss vorher schließen, sonst läuft der Teller aus.
       const r = Math.max(2, Math.round(Math.max(W, H) / 320)), R = r + 1, bw = w + 2 * R, bh = h + 2 * R, zu = new Uint8Array(bw * bh);
       for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (S[y * w + x]) zu[(y + R) * bw + x + R] = 1;
+      if (stoff) this.randZu(S, zu, x0, y0, w, h, R, bw);
       const dicht = weiten(zu, bw, bh, r), aussen = new Uint8Array(bw * bh), stapel = [0]; aussen[0] = 1;
       while (stapel.length) { const i = stapel.pop(), x = i % bw, y = (i / bw) | 0; for (const [a, b] of [[x - 1, y], [x + 1, y], [x, y - 1], [x, y + 1]]) { if (a < 0 || b < 0 || a >= bw || b >= bh) continue; const j = b * bw + a; if (!aussen[j] && !dicht[j]) { aussen[j] = 1; stapel.push(j); } } }
       const zurueck = weiten(aussen, bw, bh, r); voll = new Uint8Array(w * h);
@@ -359,11 +436,16 @@ export class BildAnalyse {
     const rand = linien ? voll : weiten(voll, w, h, 1), innen = new Uint8Array(w * h), leer = new Uint8Array(w * h);
     if (!linien) { for (let i = 0; i < leer.length; i++) leer[i] = voll[i] ? 0 : 1; const l = weiten(leer, w, h, 2); for (let i = 0; i < l.length; i++) innen[i] = l[i] ? 0 : 1; }
     const fremdWeit = weiten(fremd, w, h, 3), cv = neueLeinwand(w, h), c = cv.getContext('2d', { willReadFrequently: true }), out = c.createImageData(w, h), o = out.data;
-    const t0 = this.schwelle * .4, t1 = this.schwelle * 1.7;
+    const mitte = drin(x0 + (w >> 1), y0 + (h >> 1)), sch = this.schwelleBei(mitte), t0 = sch * .4, t1 = sch * 1.7, weich = stoff ? weichzeichnen(voll, w, h, 4) : null;
+    // Auf einer bunten Fläche ist auch das Innere eines Rings die Fläche. Weißes im Inneren bleibt dagegen deckend: Das kann der Teller sein.
+    const gm = [0, 1, 2].map(c => this.grund[mitte * 3 + c]), durch = !!this.flach?.[mitte] && Math.max(...gm) - Math.min(...gm) > 40;
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
       const k = y * w + x, i = drin(x + x0, y + y0); if (i < 0 || !rand[k]) continue;
       const q = k * 4, g = i * 3, ueberdeckt = fremdWeit[k] && !S[k];
-      if (innen[k]) { o[q + 3] = 255; for (let z = 0; z < 3; z++) o[q + z] = ueberdeckt ? this.grund[g + z] : this.d[i * 4 + z]; continue; }
+      // Tuch und Brett haben keine scharfe Kante zum Grund: weich auslaufen lassen.
+      const aus = stoff && !ueberdeckt ? klemme((weich[k] - .45) / .5, 0, 1) : 0;
+      if (stoff && !ueberdeckt && (!fest[k] || (!innen[k] && aus > klemme((this.abstand(i) - t0) / (t1 - t0), 0, 1)))) { const a = aus; o[q + 3] = Math.round(a * 255); for (let z = 0; z < 3; z++) o[q + z] = this.d[i * 4 + z]; continue; }
+      if (innen[k] && !(durch && this.abstand(i) < t1)) { o[q + 3] = 255; for (let z = 0; z < 3; z++) o[q + z] = ueberdeckt ? this.grund[g + z] : this.d[i * 4 + z]; continue; }
       if (ueberdeckt) continue;
       // Kante: weicher Übergang, und der Grund wird aus der Farbe herausgerechnet (sonst bleibt ein dunkler Saum).
       const a = klemme((this.abstand(i) - t0) / (t1 - t0), 0, 1); if (a < .03) continue;
@@ -373,6 +455,29 @@ export class BildAnalyse {
     // Texte, die direkt auf dem Motiv liegen (weiße Schrift auf rotem Störer), sind keine eigenen Inseln: an der Farbe erkennen.
     if (!linien) this.tilgen(cv, x0, y0, weg.filter(t => !this.tinte(t) || (t.art !== 'text' && t.art !== 'liste')));
     return { ...this.prozent(x0, y0, x1, y1), bild: cv.toDataURL('image/webp', .9), frei: true };
+  }
+  /** Schneidet der Bildrand das Motiv ab, ist er auch dessen Grenze: Was zwischen Brezel, Tuch und Bildrand liegt, gehört dazu. */
+  private randZu(S: Uint8Array, zu: Uint8Array, x0: number, y0: number, w: number, h: number, R: number, bw: number) {
+    const { W, H } = this, zug = (fest: number, von: number, bis: number, quer: boolean, schritt: number) => {
+      let a = -1, b = -1; for (let t = von; t < bis; t++) for (let u = 0; u < 4; u++) { const p = fest + u * schritt, i = quer ? p * w + t : t * w + p; if (S[i]) { if (a < 0) a = t; b = t; } }
+      for (let t = a; a >= 0 && t <= b; t++) zu[quer ? (fest + R) * bw + t + R : (t + R) * bw + fest + R] = 1;
+    };
+    if (x0 <= 0) zug(-x0, 0, h, false, 1); if (x0 + w >= W) zug(W - 1 - x0, 0, h, false, -1);
+    if (y0 <= 0) zug(-y0, 0, w, true, 1); if (y0 + h >= H) zug(H - 1 - y0, 0, w, true, -1);
+  }
+  /** Was zum Motiv gehört, sich aber kaum vom Grund abhebt: das dunkle Tuch unter der Brezel auf der schwarzen Tafel. Nur wenn es ins Gewicht fällt. */
+  private unterlage(ich: number, G: { x0: number; y0: number; x1: number; y1: number }, meine: Uint8Array, flaeche: number) {
+    const { W, H, nr, besitzer } = this; if (!this.gleichmaessig || !flaeche) return null;
+    this.rau ||= oberflaeche(this.d, W, H, i => this.abstand(i) < this.unruhe);
+    const w = G.x1 - G.x0, h = G.y1 - G.y0, c = new Uint8Array(w * h), fremd = new Uint8Array(w * h), eigen = new Uint8Array(w * h), blass = new Uint8Array(w * h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = (y + G.y0) * W + x + G.x0, k = nr[i]; if (k && meine[k]) eigen[y * w + x] = 1; else if (k && besitzer[k] >= 0 && besitzer[k] !== ich) fremd[y * w + x] = 1; }
+    const fw = weiten(fremd, w, h, 6), nah = weiten(eigen, w, h, 4);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const j = y * w + x; const i = (y + G.y0) * W + x + G.x0; if (fw[j]) continue; if (this.rau[i]) c[j] = 1; if (this.abstand(i) > this.unruhe) blass[j] = 1; }
+    const offen = weiten(schrumpfen(blass, w, h, 2), w, h, 2); for (let j = 0; j < c.length; j++) if (offen[j] && blass[j]) c[j] = 1;   // dunkle Seite des Motivs, aber keine Kratzer
+    const I = inseln(c, w, h), dran = new Uint8Array(I.liste.length); for (let j = 0; j < c.length; j++) if (I.nr[j] && nah[j]) dran[I.nr[j]] = 1;
+    const m = new Uint8Array(W * H); let neu = 0, x0 = W, y0 = H, x1 = 0, y1 = 0;
+    for (let j = 0; j < c.length; j++) { const k = I.nr[j]; if (!k || !dran[k]) continue; const x = j % w + G.x0, y = ((j / w) | 0) + G.y0; m[y * W + x] = 1; if (!nah[j]) neu++; x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x + 1); y1 = Math.max(y1, y + 1); }
+    return neu > flaeche * .06 ? { m, x0, y0, x1, y1 } : null;
   }
   private rechteckig(e: RohEl, weg: RohEl[]): Ausschnitt {
     const k = this.px(e);
@@ -466,8 +571,8 @@ export class BildAnalyse {
     const art = this.erk.hintergrund_art;
     if (art === 'foto') return this.rechteckig({ art: 'bild', x: 0, y: 0, w: 100, h: 100 }, this.els).bild;
     if (art !== 'struktur' || !this.gleichmaessig) return null;
-    const { W, H, d, grund: G } = this, belegt = new Uint8Array(W * H);
-    for (let i = 0; i < belegt.length; i++) if (this.abstand(i) > this.unruhe) belegt[i] = 1;
+    const { W, H, d, papier: G } = this, belegt = new Uint8Array(W * H);
+    for (let i = 0; i < belegt.length; i++) if (this.rau?.[i] || (d[i * 4 + 3] >= 128 && Math.hypot(d[i * 4] - G[i * 3], d[i * 4 + 1] - G[i * 3 + 1], d[i * 4 + 2] - G[i * 3 + 2]) > this.unruhe)) belegt[i] = 1;
     const m = weiten(belegt, W, H, 3);
     for (const e of this.els) if (!['text', 'liste', 'linien'].includes(e.art) && !(e.w > 90 && e.h > 90)) { const k = this.px(e); for (let y = k.y0; y < k.y1; y++) m.fill(1, y * W + k.x0, y * W + k.x1); }
     // Struktur = Abweichung vom geglätteten Grund. In Lücken wird sie Stück für Stück von freien Stellen geholt.

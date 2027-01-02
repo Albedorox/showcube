@@ -85,12 +85,12 @@ export async function pruefen(erk: Erkennung, q: Quelle, m: Marke, daten: (m: Ma
 /** flecken = schlecht aufgefüllte Stellen im Foto. Sie drücken die Note, lösen aber keine Runde aus: Daran kann die KI nichts ändern, sie schickt nur Elemente. */
 export interface Kontrolle { antwort: KiAntwort; note: number; flecken: number; runden: number; grund?: string }
 /** Prüfen, bei Auffälligkeiten nachbessern lassen, wieder prüfen. Die beste Fassung gewinnt, ob die KI ihr Ergebnis gut findet, zählt nicht. */
-export async function selbstkontrolle(q: Quelle, start: KiAntwort, m: Marke, daten: (m: Marke) => any, melde: (runde: number) => void): Promise<Kontrolle> {
-  let beste = start, p = await pruefen(start.erkennung, q, m, daten), runden = 0, grund: string;
+export async function selbstkontrolle(start: KiAntwort, m: Marke, daten: (m: Marke) => any, melde: (runde: number) => void): Promise<Kontrolle> {
+  const q = start.quelle; let beste = start, p = await pruefen(start.erkennung, q, m, daten), runden = 0, grund: string;
   while (start.analyse && p.note < GUT && runden < RUNDEN) {
     melde(runden + 1);
     let a: KiAntwort;
-    try { a = await kiNachbessern(q, beste, p.nachbau, p.befunde); } catch (e) { grund = (e as Error).message; break; }   // das bisherige Ergebnis bleibt
+    try { a = await kiNachbessern(beste, p.nachbau, p.befunde); } catch (e) { grund = (e as Error).message; break; }   // das bisherige Ergebnis bleibt
     beste = { ...beste, kosten: a.kosten };
     if (!a.geaendert) break;
     const neu = await pruefen(a.erkennung, q, m, daten), plus = neu.note - p.note;

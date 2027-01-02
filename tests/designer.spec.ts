@@ -2,8 +2,8 @@
 import { test, expect, nurLinux, erwarteAufLeinwand, slideshowOeffnen, uhrAnhalten, uhrVor, JETZT } from './hilfen';
 import type { Locator, Page } from '@playwright/test';
 import tafelAntwort from './dateien/ki-antwort-tafel.json' with { type: 'json' };
-import { SCHRIFT_HILFE, SCHEMA, korrigieren, umrechnen } from '../supabase/functions/vorlage-aus-bild/anleitung';
-import { kontrast, kraeftiger, lesbar, lesbarBis, verrutscht } from '../designer/aufteilung';
+import { SCHRIFT_HILFE, SCHEMA, auftrag, korrekturAuftrag, korrigieren, umrechnen, wunschVon } from '../supabase/functions/vorlage-aus-bild/anleitung';
+import { angleichen, kontrast, kraeftiger, lesbar, lesbarBis, verrutscht } from '../designer/aufteilung';
 import { flecken, flicken } from '../designer/bild-ebenen';
 import { eingabe, kosten, maxAntwort } from '../supabase/functions/vorlage-aus-bild/kosten';
 
@@ -758,10 +758,11 @@ test.describe('Vorlagen-Designer: Vorlage aus Bild', () => {
     const qr = el(v.hoch, e => e.typ === 'qr'), rahmen = el(v.hoch, e => e.typ === 'form' && e.x > 50 && e.w < 30);
     expect(drin(qr, rahmen), 'QR-Code sitzt auf seinem Rahmen').toBe(true);
     expect(rahmen.w * 9 / (rahmen.h * 16), 'der Rahmen bleibt quadratisch').toBeCloseTo(1, 1);
-    // Aufzählung: Zeilenabstand wie im Original (42 px bei 26 px Schrift), Punkte bleiben im Text.
+    // Aufzählung: Zeilen so weit auseinander wie im Original, Punkte bleiben im Text. 42 px von 1400 px sind auf der 9:16-Folie, auf der das Plakat
+    // 1512 px hoch steht, 45 px. Die Schriftgröße gilt in Prozent der Breite (1080 px).
     const liste = el(v.hoch, e => /Objektaufnahme/.test(e.text));
     expect(liste.text).toBe('• Objektaufnahme\n• Marketing im Internet auf\nunserer Website\n• Datenrecherche');
-    expect(liste.zeilenabstand).toBeGreaterThan(1.4); expect(liste.zeilenabstand).toBeLessThan(1.9);
+    expect(Math.abs(liste.zeilenabstand * liste.gr * 10.8 - 45.4)).toBeLessThan(2.5);
     // Winzige Schrift, die die KI falsch einordnet, bekommt die Hauptschrift.
     expect(el(v.hoch, e => e.text === 'Mitglied im Verband').schriftart).toBe('Figtree');
     // Die Klemme ist keine Ebene, und im Foto sind Klemme, Balken, Schrift und QR-Rahmen weg.
@@ -976,6 +977,117 @@ test.describe('Vorlagen-Designer: Vorlage aus Bild', () => {
     expect(korrigieren(roh, { ...grund, befund: 'passt', loeschen: [], elemente: [] }).geaendert).toBe(false);
     // 50 Cent: Eingabe und die längste erlaubte Antwort zusammen liegen nie darüber, ist zu wenig übrig, gibt es keine Antwort mehr.
     for (const modell of ['claude-opus-5-6', 'claude-sonnet-5-6', 'unbekannt']) { const ein = eingabe([[2576, 1449]], 9000); expect(kosten(modell, ein, maxAntwort(modell, ein, 50, 99999))).toBeLessThanOrEqual(50); expect(maxAntwort(modell, ein, .5, 16000)).toBe(0); }
+  });
+
+  // Text, wie ihn die KI meldet (Pixel), mit üblichen Werten für alles, was im Test keine Rolle spielt.
+  const roherText = (l: number, o: number, r: number, u: number, text: string, zeilenhoehe: number, x = {}) => ({ art: 'text', links: l, oben: o, rechts: r, unten: u, text, beispiel: '', schriftart: 'Figtree', rolle: 'text', zeilenhoehe, gewicht: 400, ausrichtung: 'left', vertikal: 'oben', grossbuchstaben: false, drehung: 0, farbe: '#000000', hinterlegt: '', feld: '', ...x });
+  const rohesBild = (l: number, o: number, r: number, u: number, beschreibung: string, freistellen = true) => ({ art: 'bild', links: l, oben: o, rechts: r, unten: u, beschreibung, freistellen, ecken: 0, feld: '' });
+  const roheFlaeche = (l: number, o: number, r: number, u: number, fuellung: string) => ({ art: 'flaeche', links: l, oben: o, rechts: r, unten: u, fuellung, ecken: 0, deckkraft: 1 });
+  const roheAntwort = (name: string, art: string, hintergrund: string, elemente: object[], x = {}) => ({ kontext: { branche: 'Bäckerei', art: 'Plakat', stil: '', aufbau: '' }, name, hinweis: '', hintergrund_art: art, hintergrund, verlauf: '', farben: {}, elemente, ...x });
+
+  test('Hinweis an die KI: nur eine Karte aus dem Bild wird zur Vorlage', async ({ page }) => {
+    await angemeldet(page, { pro: true, grenze: 50, genutzt: 0 });
+    const dlg = await ausBildDialog(page);
+    // Bildschirmfoto einer Webseite: dunkler Grund, eine weiße Karte mit Foto und Text, daneben angeschnitten die nächste.
+    const bild = await page.evaluate(() => {
+      const c = document.createElement('canvas'); c.width = 600; c.height = 1300; const x = c.getContext('2d'); x.fillStyle = '#101010'; x.fillRect(0, 0, 600, 1300);
+      for (const l of [40, 540]) { x.fillStyle = '#ffffff'; x.fillRect(l, 300, 460, 640); const g = x.createLinearGradient(l, 300, l + 460, 650); g.addColorStop(0, '#2b5f9e'); g.addColorStop(1, '#e0a040'); x.fillStyle = g; x.fillRect(l, 300, 460, 340); }
+      x.textBaseline = 'top'; x.fillStyle = '#ffffff'; x.font = '700 50px sans-serif'; x.fillText('UNSERE KURSE', 40, 180); x.fillStyle = '#000000'; x.font = '700 44px sans-serif'; x.fillText('HEALTH', 70, 690); x.fillText('POWER', 570, 690);
+      x.font = '400 24px sans-serif'; x.fillText('Kurse für mehr Gesundheit', 70, 780); return c.toDataURL('image/jpeg', .93).split(',')[1];
+    });
+    // Die Überschrift sitzt absichtlich falsch, damit auch die Nachbesserung den Ausschnitt und den Hinweis bekommt.
+    const anfragen: any[] = [];
+    await page.route(FUNKTION, async r => {
+      if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers: CORS });
+      const a = r.request().postDataJSON(), s = anfragen.length ? 0 : a.breite / 600; anfragen.push(a); if (a.korrektur) return r.fulfill({ status: 502, json: { fehler: 'KI_FEHLER', text: 'x' }, headers: CORS });
+      const mal = (e: any) => Object.fromEntries(Object.entries(e).map(([k, v]) => [k, ['links', 'oben', 'rechts', 'unten', 'zeilenhoehe'].includes(k) ? Math.round(v as number * s) : v]));
+      const roh = roheAntwort('Health', 'farbe', '#ffffff', [rohesBild(40, 300, 500, 640, 'Kursfoto', false), roherText(70, 850, 262, 890, 'HEALTH', 44, { rolle: 'titel', gewicht: 700 }), roherText(70, 780, 370, 808, 'Kurse für mehr Gesundheit', 26), roherText(570, 690, 600, 730, 'POWER', 44)].map(mal),
+        { ausschnitt: mal({ links: 40, oben: 300, rechts: 500, unten: 940 }) });
+      return r.fulfill({ json: { erkennung: umrechnen(roh, a.breite, a.hoehe), roh, analyse: 'a-1', kosten: 9, rest: 49 }, headers: CORS });
+    });
+    await dateiWaehlen(dlg, 'kurse.jpg', bild);
+    await dlg.getByLabel('Hinweis an die KI (optional)').fill('Nur die Karte „Health“ übernehmen');
+    await dlg.getByRole('button', { name: /^Mit KI erkennen/ }).click();
+    await expect(dlg.getByText('Original, dieser Ausschnitt')).toBeVisible();
+    await expect(dlg.getByLabel('Hinweis an die KI (optional)'), 'bleibt für den nächsten Versuch stehen').toHaveValue('Nur die Karte „Health“ übernehmen');
+    expect(anfragen.length).toBe(2); expect(anfragen[0].wunsch).toBe('Nur die Karte „Health“ übernehmen'); expect(anfragen[1].wunsch).toBe(anfragen[0].wunsch);
+    // Nachgebessert wird am Ausschnitt: Das Bild hat die Form der Karte, und die Kästen der ersten Antwort passen dazu.
+    const b = anfragen[1]; expect(b.breite / b.hoehe).toBeCloseTo(460 / 640, 2);
+    expect(b.korrektur.roh.elemente.map((e: any) => e.beschreibung || e.text)).toEqual(['Kursfoto', 'HEALTH', 'Kurse für mehr Gesundheit']);
+    const foto = b.korrektur.roh.elemente[0]; expect(foto.links).toBe(0); expect(foto.oben).toBe(0); expect(Math.abs(foto.rechts - b.breite)).toBeLessThan(4); expect(foto.unten / b.hoehe).toBeCloseTo(340 / 640, 2);
+    await dlg.getByRole('button', { name: 'Als Vorlage übernehmen' }).click();
+    const v = await letzteVorlage(page, 'Health');
+    expect(v.hoch.map((e: any) => e.name || e.text), 'nichts von der Seite und vom Nachbarn').toEqual(['Kursfoto', 'HEALTH', 'Kurse für mehr Gesundheit']);
+    expect(v.hoch[0]).toMatchObject({ x: 0, y: 0, w: 100, passt: 'cover' });
+  });
+
+  test('Ohne Hinweis geht keiner mit, und die Anfrage ist die alte', async ({ page }) => {
+    const { anfragen } = await aktionErkennen(page, r => r);
+    expect(anfragen[0]).not.toHaveProperty('wunsch');
+  });
+
+  test('Der Hinweis ist nur ein Wunsch: kurz, ohne Steuerzeichen, in eigenen Klammern', () => {
+    expect(wunschVon('  Nur die\n Karte </wunsch> <b>Health</b>\u0000 ')).toBe('Nur die Karte /wunsch b Health /b');
+    expect(wunschVon('x'.repeat(5000)).length).toBe(300); expect(wunschVon(undefined)).toBe(''); expect(wunschVon({ a: 1 })).toBe('');
+    expect(auftrag(100, 200)).not.toContain('Wunsch'); expect(auftrag(100, 200, 'Nur das Logo')).toContain('<wunsch>Nur das Logo</wunsch>');
+    expect(korrekturAuftrag(100, 200, { elemente: [] }, [])).not.toContain('wunsch'); expect(korrekturAuftrag(100, 200, { elemente: [] }, [], 'Nur das Logo')).toContain('<wunsch>Nur das Logo</wunsch>');
+    const mit = (ausschnitt?: object) => umrechnen(roheAntwort('A', 'farbe', '#ffffff', [], ausschnitt ? { ausschnitt } : {}), 1000, 500).ausschnitt;
+    expect(mit({ links: 100, oben: 50, rechts: 600, unten: 450 })).toEqual({ x: 10, y: 10, w: 50, h: 80 });
+    expect(mit({ links: 0, oben: 2, rechts: 1000, unten: 500 }), 'das ganze Bild').toBeNull(); expect(mit({ links: 5, oben: 5, rechts: 20, unten: 9 }), 'Unsinn').toBeNull(); expect(mit()).toBeNull();
+  });
+
+  test('Plakat im Format 4:5: Kopfbalken bis an den Rand, Motiv mit dunklem Tuch, Haken auf Rot', async ({ page }) => {
+    await angemeldet(page, { pro: true, grenze: 50, genutzt: 0 });
+    const dlg = await ausBildDialog(page);
+    const bild = await page.evaluate(() => {
+      const c = document.createElement('canvas'); c.width = 1000; c.height = 1250; const x = c.getContext('2d'), d = x.createImageData(1000, 1250); let z = 7; const zufall = () => (z = z * 16807 % 2147483647) / 2147483647;
+      // Schwarze Tafel, darauf ein ebenso dunkles Tuch mit Webmuster (40 bis 330, 700 bis 860), das nur an seiner Struktur zu erkennen ist.
+      for (let y = 0; y < 1250; y++) for (let i = 0; i < 1000; i++) { const tuch = i < 330 && y > 700 && y < 860, g = tuch ? ((i >> 1) + (y >> 1)) % 2 ? 4 : 36 : 18 + zufall() * 4; d.data.set([g, g, g, 255], (y * 1000 + i) * 4); }
+      x.putImageData(d, 0, 0);
+      x.fillStyle = '#184a22'; x.beginPath(); x.moveTo(0, 0); x.lineTo(1000, 0); x.lineTo(1000, 140); x.lineTo(0, 175); x.fill();
+      // Das Gebäck: am linken Rand angeschnitten, oben hell, unten so dunkel, dass es sich kaum abhebt, mit Salzkörnern.
+      const g = x.createLinearGradient(0, 400, 0, 760); g.addColorStop(0, '#d98a3c'); g.addColorStop(.55, '#a8612a'); g.addColorStop(1, '#4a2c16'); x.fillStyle = g; x.beginPath(); x.ellipse(150, 580, 190, 180, 0, 0, 7); x.fill();
+      x.fillStyle = '#fff6e0'; for (let k = 0; k < 40; k++) x.fillRect(30 + (k * 53) % 240, 620 + (k * 37) % 110, 3, 3);
+      x.fillStyle = '#e10711'; x.fillRect(500, 700, 440, 400); x.strokeStyle = '#ffffff'; x.lineWidth = 7; x.beginPath(); x.arc(580, 780, 36, 0, 7); x.stroke(); x.beginPath(); x.moveTo(564, 781); x.lineTo(576, 793); x.lineTo(598, 768); x.stroke();
+      x.textBaseline = 'top'; x.fillStyle = '#ffffff'; x.font = '700 60px sans-serif'; x.fillText('FRISCH', 60, 40);
+      x.font = '700 40px sans-serif'; ['Faire Preise', 'Überall', 'HYROX Partner'].forEach((t, i) => x.fillText(t, 500, 260 + i * 130)); x.font = '400 36px sans-serif'; x.fillText('Kündbar', 640, 762); x.fillStyle = '#6cb00a'; x.beginPath(); x.ellipse(250, 1060, 130, 170, 0, 0, 7); x.fill();
+      return c.toDataURL('image/jpeg', .95).split(',')[1];
+    });
+    const weiss = { farbe: '#ffffff' }, titel = { ...weiss, rolle: 'titel', gewicht: 700 };
+    const erkennung = umrechnen(roheAntwort('Tafel', 'struktur', '#141414', [rohesBild(0, 0, 1000, 176, 'Kopfbalken'), roherText(58, 42, 290, 92, 'FRISCH', 60, titel), rohesBild(0, 395, 345, 870, 'Gebäck auf Tuch'), roheFlaeche(500, 700, 940, 1100, '#e10711'), rohesBild(538, 738, 622, 822, 'Haken'),
+      roherText(497, 262, 745, 300, 'Faire Preise', 40, titel), roherText(497, 386, 650, 432, 'Überall', 40, titel), roherText(497, 520, 790, 560, 'HYROX Partner', 42, titel), roherText(638, 764, 780, 800, 'Kündbar', 38, weiss), rohesBild(118, 888, 382, 1232, 'Blatt')]), 1000, 1250);
+    await page.route(FUNKTION, r => r.request().method() === 'OPTIONS' ? r.fulfill({ status: 204, headers: CORS }) : r.fulfill({ json: { erkennung, rest: 49 }, headers: CORS }));
+    await dateiWaehlen(dlg, 'tafel.jpg', bild);
+    await dlg.getByRole('button', { name: /^Mit KI erkennen/ }).click();
+    await dlg.getByRole('button', { name: 'Als Vorlage übernehmen' }).click();
+    const v = await letzteVorlage(page, 'Tafel'), el = (n: string) => v.hoch.find((e: any) => (e.name || e.text) === n);
+    expect(el('Kopfbalken'), 'auf der höheren Folie kein Streifen über dem Balken').toMatchObject({ x: 0, y: 0, w: 100 });
+    const kopf = el('Kopfbalken'), frisch = el('FRISCH'); expect(frisch.y).toBeGreaterThan(kopf.y); expect(frisch.y + frisch.h).toBeLessThan(kopf.y + kopf.h);
+    // Gleichartige Überschriften: eine Größe, eine linke Kante.
+    const t = ['Faire Preise', 'Überall', 'HYROX Partner'].map(el); expect(new Set(t.map(e => e.gr)).size).toBe(1); expect(new Set(t.map(e => e.x)).size).toBe(1);
+    // Ausgeschnittene Bilder Punkt für Punkt, an ihrer Stelle im Original (px). dpr 1: Ausschnitt und Original haben denselben Maßstab.
+    const punkte = (bild: string, orte: number[][]) => page.evaluate(async ([b, orte]) => {
+      const i = new Image(); i.src = b as string; await i.decode(); const c = document.createElement('canvas'); c.width = i.width; c.height = i.height; const x = c.getContext('2d'); x.drawImage(i, 0, 0);
+      const d = x.getImageData(0, 0, c.width, c.height).data; let weiss = 0, rot = 0; for (let k = 0; k < d.length; k += 4) if (d[k + 3] > 200) { if (d[k + 1] > 200) weiss++; else if (d[k] > 150 && d[k + 1] < 60) rot++; }
+      return { w: i.width, h: i.height, weiss, rot, p: (orte as number[][]).map(([a, b]) => [...x.getImageData(a, b, 1, 1).data]) };
+    }, [bild, orte] as const);
+    const haken = await punkte(el('Haken').bild, []);
+    expect(haken.rot, 'das rote Feld ist Grund, nicht Teil des Hakens (einzelne verwischte Randpunkte sind erlaubt)').toBeLessThan(30); expect(haken.weiss, 'der Ring hat seine volle Stärke (7 px)').toBeGreaterThan(1300);
+    const gebaeck = el('Gebäck auf Tuch'); expect(gebaeck.x, 'links weiter angeschnitten').toBe(0);
+    const o = 400 - 3, m = await punkte(gebaeck.bild, [[150, 740 - o], [60, 830 - o], [300, 820 - o], [330, 430 - o]]);
+    expect(m.w).toBeGreaterThan(320); expect(m.h).toBeGreaterThan(450);
+    expect(m.p[0][3], 'dunkle Unterseite').toBeGreaterThan(240); expect(m.p[1][3], 'Tuch links').toBeGreaterThan(240); expect(m.p[2][3], 'Tuch rechts').toBeGreaterThan(240); expect(m.p[3][3], 'daneben ist es frei').toBe(0);
+    // Um die Salzkörner herum bleibt das Gebäck braun, ohne schwarze Kästchen.
+    const schwarz = await page.evaluate(async b => { const i = new Image(); i.src = b; await i.decode(); const c = document.createElement('canvas'); c.width = i.width; c.height = i.height; const x = c.getContext('2d'); x.drawImage(i, 0, 0); const d = x.getImageData(40, 222, 200, 90).data; let n = 0; for (let k = 0; k < d.length; k += 4) if (d[k] < 45) n++; return n; }, gebaeck.bild);
+    expect(schwarz).toBe(0);
+  });
+
+  test('Angleichen: nur gleichartige Texte bekommen dieselbe Größe und Kante', () => {
+    const t = (gr: number, mx: number, x = {}) => ({ e: { ausrichtung: 'left' }, titel: true, gross: false, schriftart: 'Figtree', gewicht: 700, zh: 48, grad: 0, gr, mx, bw: 200, B: 10, ...x });
+    const a = t(40, 300), b = t(46, 304), c = t(45, 298), absatz = t(38, 302, { titel: false }), gross = t(50, 600, { zh: 70 }), mitte = t(44, 303, { e: { ausrichtung: 'center' } });
+    angleichen([a, b, c, absatz, gross, mitte]);
+    expect(a.gr).toBe(b.gr); expect(b.gr).toBe(c.gr); expect(a.gr).toBeGreaterThanOrEqual(44); expect(a.gr, 'kein Text wächst um mehr als 15 %').toBeLessThanOrEqual(46);
+    expect(new Set([a, b, c, absatz].map(e => e.mx)).size, 'eine Linie').toBe(1); expect(absatz.gr).toBe(38); expect(gross).toMatchObject({ gr: 50, mx: 600 }); expect(mitte.mx).toBe(303);
   });
 
   test('Dauert die KI zu lange, steht das im Ergebnisfeld', async ({ page }) => {
